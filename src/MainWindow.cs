@@ -236,7 +236,6 @@ namespace PplLauncher
             Lang.IsRu = (cfg.Lang != "en");
             account = MicrosoftAuth.LoadSaved();
             HubCosmetics.Load();
-            HubSchematics.Load();
 
             Title = Lang.WindowTitle;
             try
@@ -2413,7 +2412,6 @@ namespace PplLauncher
                 Lang.IsRu = (cfg.Lang != "en");
                 account = MicrosoftAuth.LoadSaved();
                 HubCosmetics.Load();
-                HubSchematics.Load();
                 packCompleteCacheValid = false;
                 skinInitialized = false;
                 ApplyStrings();
