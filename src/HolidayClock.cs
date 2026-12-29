@@ -165,7 +165,7 @@ namespace PplLauncher
 
         public static int NextYearTarget
         {
-            get { return GetSeasonStartYear(Now) + 1; }
+            get { return Now.Year + 1; }
         }
 
         /// <summary>
@@ -186,7 +186,7 @@ namespace PplLauncher
             get
             {
                 DateTime n = Now;
-                DateTime target = new DateTime(GetSeasonStartYear(n) + 1, 1, 1, 0, 0, 0);
+                DateTime target = new DateTime(n.Year + 1, 1, 1, 0, 0, 0);
                 TimeSpan diff = target - n;
                 return diff > TimeSpan.Zero ? diff : TimeSpan.Zero;
             }

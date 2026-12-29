@@ -101,6 +101,10 @@ namespace PplLauncher
             UpdatePathHints();
 
             Loaded += OnSetupLoaded;
+            Closing += delegate(object s, System.ComponentModel.CancelEventArgs ev)
+            {
+                if (isInstalling) ev.Cancel = true;
+            };
         }
 
         private async void OnSetupLoaded(object sender, RoutedEventArgs e)
@@ -541,13 +545,17 @@ namespace PplLauncher
             string err;
             bool valid = LauncherBootstrap.ValidateTargetDirectory(raw, out norm, out err);
 
+            const long MinRequiredFreeBytes = 250L * 1024L * 1024L;
             long freeBytes = LauncherBootstrap.GetFreeDiskBytes(norm);
+            bool alreadyHasPack = !string.IsNullOrEmpty(norm) && File.Exists(Path.Combine(norm, "pack", "PPL-26.3-fabric.mrpack"));
+            bool lowDiskSpace = false;
             if (freeBytes >= 0)
             {
                 double freeGb = freeBytes / (1024.0 * 1024.0 * 1024.0);
                 string root = Path.GetPathRoot(norm) ?? "";
                 lblDiskInfo.Text = Lang.T("Свободно на " + root + " ", "Free on " + root + " ") + freeGb.ToString("0.0") + Lang.T(" ГБ", " GB");
-                lblDiskInfo.Foreground = new SolidColorBrush(freeGb < 1.0 ? C_WARN : C_MUTED);
+                lowDiskSpace = !alreadyHasPack && freeBytes < MinRequiredFreeBytes;
+                lblDiskInfo.Foreground = new SolidColorBrush(lowDiskSpace ? C_ERR : (freeGb < 1.0 ? C_WARN : C_MUTED));
             }
             else
             {
@@ -557,6 +565,15 @@ namespace PplLauncher
             if (!valid)
             {
                 lblError.Text = err;
+                lblError.Visibility = Visibility.Visible;
+                btnInstall.IsEnabled = false;
+            }
+            else if (lowDiskSpace)
+            {
+                lblError.Text = Lang.T(
+                    "На выбранном диске недостаточно места (нужно минимум 250 МБ свободного пространства).",
+                    "Not enough free space on the selected drive (at least 250 MB required)."
+                );
                 lblError.Visibility = Visibility.Visible;
                 btnInstall.IsEnabled = false;
             }
@@ -647,6 +664,7 @@ namespace PplLauncher
 
                 SelectedDataDir = norm;
                 SetupSucceeded = true;
+                isInstalling = false;
                 Close();
             }
             catch (Exception ex)

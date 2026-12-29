@@ -141,6 +141,14 @@ namespace PplLauncher
         private TextBox txtDataDir;
         private Button btnOpenDataDir;
         private Button btnChangeDataDir;
+        private TextBlock lblGfxTitle;
+        private Button btnGfxVulkan;
+        private Button btnGfxOpenGl;
+        private Button btnGfxAuto;
+        private Border gfxStatusBadge;
+        private TextBlock lblGfxStatus;
+        private TextBlock lblThreadsVal;
+        private Button btnThreadsCycle;
         private CheckBox chkAutoJoin;
         private CheckBox chkLocalMode;
         private Grid localNickRow;
@@ -170,10 +178,13 @@ namespace PplLauncher
         private static readonly SolidColorBrush BrushMintFrozen = FreezeBrush(Color.FromRgb(187, 247, 208));
         private static readonly DropShadowEffect EffectYearGold = FreezeEffect(Color.FromRgb(250, 204, 21), 22, 0.58);
         private static readonly DropShadowEffect EffectYearEmerald = FreezeEffect(C_EMERALD, 14, 0.25);
+        private static readonly DropShadowEffect EffectPlayEmerald = FreezeEffect(Color.FromRgb(16, 185, 129), 18, 0.34);
+        private static readonly DropShadowEffect EffectStopRed = FreezeEffect(C_ERR, 18, 0.38);
 
         private Process activeGameProc;
         private bool isGameRunning;
         private bool isBusy;
+        private bool isCheckingPass;
 
         private static SolidColorBrush FreezeBrush(Color c)
         {
@@ -220,6 +231,9 @@ namespace PplLauncher
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
         public MainWindow(string previewPath, string startTab)
             : this(previewPath, startTab, "normal")
@@ -337,6 +351,7 @@ namespace PplLauncher
 
         private void OnWindowClosed(object sender, EventArgs e)
         {
+            CommitSettingsInputs();
             CancelActiveAuth();
             if (activeGameProc != null)
             {
@@ -403,6 +418,16 @@ namespace PplLauncher
         private async void OnLoadedAsync(object sender, RoutedEventArgs e)
         {
             AppendLog("[PPL] Ready. Pack: " + (PackInstaller.FindMrpackPath() ?? "not found"));
+            NativeCore.HardwareInfo hw = NativeCore.GetHardwareInfo();
+            NativeCore.VulkanGpuInfo gpu = NativeCore.ProbeVulkanGpu();
+            string vkTag = gpu.Available
+                ? ("Vulkan " + gpu.ApiMajor + "." + gpu.ApiMinor + "." + gpu.ApiPatch
+                    + (!string.IsNullOrEmpty(gpu.Name) ? (" (" + gpu.Name + ", " + gpu.VramMb + " MB)") : ""))
+                : "Vulkan N/A";
+            string agentState = !string.IsNullOrEmpty(NativeCore.ExtractHorizonAgentJarPath()) ? "ready" : "off";
+            AppendLog(NativeCore.IsAvailable
+                ? ("[RustCore] Loaded ppl_core.dll v" + NativeCore.VersionString + " | CPU=" + hw.LogicalCores + " workers=" + GameLauncher.ResolveWorkerThreads(cfg, hw) + " | " + vkTag + " | Horizon-Agent=" + agentState + " | API=" + GameLauncher.NormalizeGraphicsBackend(cfg.GraphicsBackend))
+                : ("[RustCore] Managed fallback (" + NativeCore.LoadError + ")"));
             await RefreshPingAsync();
 
             if (!string.IsNullOrEmpty(previewPngPath))
@@ -1009,13 +1034,7 @@ namespace PplLauncher
             btnPlay.BorderBrush = new SolidColorBrush(Color.FromArgb(145, 167, 243, 208));
             btnPlay.BorderThickness = new Thickness(1);
             btnPlay.Template = BuildRoundTemplate(12);
-            btnPlay.Effect = new System.Windows.Media.Effects.DropShadowEffect
-            {
-                Color = Color.FromRgb(16, 185, 129),
-                BlurRadius = 18,
-                ShadowDepth = 0,
-                Opacity = 0.34
-            };
+            btnPlay.Effect = EffectPlayEmerald;
             btnPlay.Click += OnPlayClick;
             Grid.SetRow(btnPlay, 2);
             centerCol.Children.Add(btnPlay);
@@ -1191,7 +1210,7 @@ namespace PplLauncher
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
-            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 140 });
+            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 104 });
 
             // 1. Moved Pack Installer Card (Row 0 = Auto, ~92px compact emerald-accented card)
             Border packCard = new Border
@@ -1458,6 +1477,104 @@ namespace PplLauncher
             dataDirRow.Children.Add(btnChangeDataDir);
             ss.Children.Add(dataDirRow);
 
+            // Graphics API (Vulkan default!) + Multithreading Worker Pool row (powered by Rust hardware probe)
+            Grid engineRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            engineRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            engineRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            engineRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            engineRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            engineRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            engineRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            lblGfxTitle = new TextBlock
+            {
+                Foreground = new SolidColorBrush(C_TEXT),
+                FontSize = 12.5,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(lblGfxTitle, 0);
+            engineRow.Children.Add(lblGfxTitle);
+
+            StackPanel gfxPills = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            btnGfxVulkan = MakeActionBtn("Vulkan", C_CARD_SOFT, C_TEXT, 30);
+            btnGfxVulkan.Width = 76;
+            btnGfxVulkan.FontSize = 12;
+            btnGfxVulkan.Padding = new Thickness(6, 0, 6, 0);
+            btnGfxVulkan.Template = BuildRoundTemplate(7);
+            btnGfxVulkan.Margin = new Thickness(0, 0, 6, 0);
+            btnGfxVulkan.Click += delegate { SetGraphicsBackend("vulkan"); };
+            gfxPills.Children.Add(btnGfxVulkan);
+
+            btnGfxOpenGl = MakeActionBtn("OpenGL", C_CARD_SOFT, C_TEXT, 30);
+            btnGfxOpenGl.Width = 76;
+            btnGfxOpenGl.FontSize = 12;
+            btnGfxOpenGl.Padding = new Thickness(6, 0, 6, 0);
+            btnGfxOpenGl.Template = BuildRoundTemplate(7);
+            btnGfxOpenGl.Margin = new Thickness(0, 0, 6, 0);
+            btnGfxOpenGl.Click += delegate { SetGraphicsBackend("opengl"); };
+            gfxPills.Children.Add(btnGfxOpenGl);
+
+            btnGfxAuto = MakeActionBtn("Auto", C_CARD_SOFT, C_TEXT, 30);
+            btnGfxAuto.Width = 64;
+            btnGfxAuto.FontSize = 12;
+            btnGfxAuto.Padding = new Thickness(6, 0, 6, 0);
+            btnGfxAuto.Template = BuildRoundTemplate(7);
+            btnGfxAuto.Click += delegate { SetGraphicsBackend("default"); };
+            gfxPills.Children.Add(btnGfxAuto);
+
+            Grid.SetColumn(gfxPills, 2);
+            engineRow.Children.Add(gfxPills);
+
+            gfxStatusBadge = new Border
+            {
+                Height = 26,
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(9, 0, 9, 0),
+                BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            lblGfxStatus = new TextBlock
+            {
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            gfxStatusBadge.Child = lblGfxStatus;
+            Grid.SetColumn(gfxStatusBadge, 4);
+            engineRow.Children.Add(gfxStatusBadge);
+
+            StackPanel threadsBox = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            lblThreadsVal = new TextBlock
+            {
+                Foreground = new SolidColorBrush(C_MUTED),
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            threadsBox.Children.Add(lblThreadsVal);
+
+            btnThreadsCycle = MakeActionBtn("", C_CARD_SOFT, C_TEXT, 30);
+            btnThreadsCycle.MinWidth = 104;
+            btnThreadsCycle.FontSize = 11.5;
+            btnThreadsCycle.Padding = new Thickness(10, 0, 10, 0);
+            btnThreadsCycle.Template = BuildRoundTemplate(7);
+            btnThreadsCycle.Click += delegate { CycleWorkerThreads(); };
+            threadsBox.Children.Add(btnThreadsCycle);
+
+            Grid.SetColumn(threadsBox, 5);
+            engineRow.Children.Add(threadsBox);
+            ss.Children.Add(engineRow);
+
             // Checkboxes: uniform FontSize=13, VerticalContentAlignment=Center, compact spacing
             chkAutoJoin = new CheckBox
             {
@@ -1606,11 +1723,149 @@ namespace PplLauncher
             return g;
         }
 
+        private void SetGraphicsBackend(string backend)
+        {
+            string norm = GameLauncher.NormalizeGraphicsBackend(backend);
+            cfg.GraphicsBackend = norm;
+            cfg.Save();
+            RefreshEngineControlsUi();
+            AppendLog("[Engine] Graphics backend set to: " + norm.ToUpperInvariant());
+        }
+
+        private void CycleWorkerThreads()
+        {
+            NativeCore.HardwareInfo hw = NativeCore.GetHardwareInfo();
+            int maxW = Math.Max(2, Math.Min(12, (int)hw.LogicalCores));
+            int[] presets = new int[] { 0, 2, 4, 6, 8, 12 };
+            int next = 0;
+            for (int i = 0; i < presets.Length; i++)
+            {
+                if (presets[i] == cfg.WorkerThreads)
+                {
+                    for (int step = 1; step <= presets.Length; step++)
+                    {
+                        int cand = presets[(i + step) % presets.Length];
+                        if (cand == 0 || cand <= maxW)
+                        {
+                            next = cand;
+                            break;
+                        }
+                    }
+                    break;
+                }
+            }
+            cfg.WorkerThreads = next;
+            cfg.Save();
+            RefreshEngineControlsUi();
+            AppendLog("[Engine] Worker threads: " + (next == 0 ? ("Auto (" + GameLauncher.ResolveWorkerThreads(cfg, hw) + ")") : next.ToString()));
+        }
+
+        private void RefreshEngineControlsUi()
+        {
+            if (btnGfxVulkan == null || cfg == null) return;
+            string active = GameLauncher.NormalizeGraphicsBackend(cfg.GraphicsBackend);
+            StyleEnginePill(btnGfxVulkan, active == "vulkan");
+            StyleEnginePill(btnGfxOpenGl, active == "opengl");
+            StyleEnginePill(btnGfxAuto, active == "default");
+
+            NativeCore.HardwareInfo hw = NativeCore.GetHardwareInfo();
+            NativeCore.VulkanGpuInfo gpu = NativeCore.ProbeVulkanGpu();
+            if (gfxStatusBadge != null && lblGfxStatus != null)
+            {
+                if (gpu.Available)
+                {
+                    bool vkModern = (gpu.ApiMajor > 1) || (gpu.ApiMajor == 1 && gpu.ApiMinor >= 2);
+                    Color c = vkModern ? C_EMERALD : C_WARN;
+                    string shortGpu = string.IsNullOrEmpty(gpu.Name) ? "" : gpu.Name;
+                    if (shortGpu.StartsWith("NVIDIA ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        shortGpu = shortGpu.Substring(7);
+                    }
+                    else if (shortGpu.StartsWith("AMD ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        shortGpu = shortGpu.Substring(4);
+                    }
+                    string vramBadge = gpu.VramMb >= 512
+                        ? (" (" + Math.Max(1, (int)Math.Round(gpu.VramMb / 1024.0)) + Lang.T(" ГБ)", " GB)"))
+                        : "";
+                    if (vkModern)
+                    {
+                        lblGfxStatus.Text = string.IsNullOrEmpty(shortGpu)
+                            ? ("Vulkan " + gpu.ApiMajor + "." + gpu.ApiMinor + " ✓")
+                            : ("Vulkan " + gpu.ApiMajor + "." + gpu.ApiMinor + " • " + shortGpu + vramBadge + " ✓");
+                        gfxStatusBadge.ToolTip = "Vulkan " + gpu.ApiMajor + "." + gpu.ApiMinor + "." + gpu.ApiPatch
+                            + (string.IsNullOrEmpty(gpu.Name) ? "" : (" • " + gpu.Name + " (" + gpu.VramMb + " MB VRAM)"))
+                            + "\n" + Lang.T("Подключено через Rust v" + NativeCore.VersionString + " + Horizon Java 25 FFM Agent", "Detected via Rust v" + NativeCore.VersionString + " + Horizon Java 25 FFM Agent");
+                    }
+                    else
+                    {
+                        lblGfxStatus.Text = "Vulkan " + gpu.ApiMajor + "." + gpu.ApiMinor + " • "
+                            + (string.IsNullOrEmpty(shortGpu) ? Lang.T("обновите драйвер", "update driver") : (shortGpu + Lang.T(" (обн. драйвер)", " (old driver)")));
+                        gfxStatusBadge.ToolTip = "Vulkan " + gpu.ApiMajor + "." + gpu.ApiMinor + "." + gpu.ApiPatch
+                            + (string.IsNullOrEmpty(gpu.Name) ? "" : (" • " + gpu.Name + " (" + gpu.VramMb + " MB VRAM)"))
+                            + "\n" + Lang.T(
+                                "Для нативного Vulkan в Minecraft 26.3 требуется драйвер с Vulkan 1.2+. Обновите драйвер видеокарты (до обновления игра автоматически запустится на OpenGL).",
+                                "Minecraft 26.3 native Vulkan requires Vulkan 1.2+. Update your GPU driver (until updated, the game falls back to OpenGL automatically)."
+                            );
+                    }
+                    lblGfxStatus.Foreground = new SolidColorBrush(c);
+                    gfxStatusBadge.Background = new SolidColorBrush(Color.FromArgb(40, c.R, c.G, c.B));
+                    gfxStatusBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(130, c.R, c.G, c.B));
+                }
+                else
+                {
+                    Color c = C_WARN;
+                    lblGfxStatus.Text = Lang.T("Vulkan не найден (CPU/драйвер)", "Vulkan driver not found");
+                    lblGfxStatus.Foreground = new SolidColorBrush(c);
+                    gfxStatusBadge.Background = new SolidColorBrush(Color.FromArgb(40, c.R, c.G, c.B));
+                    gfxStatusBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(130, c.R, c.G, c.B));
+                    gfxStatusBadge.ToolTip = Lang.T("Если игра не запустится на Vulkan, переключитесь на OpenGL", "If game fails on Vulkan, switch to OpenGL");
+                }
+            }
+
+            if (btnThreadsCycle != null)
+            {
+                int resolved = GameLauncher.ResolveWorkerThreads(cfg, hw);
+                btnThreadsCycle.Content = (cfg.WorkerThreads == 0)
+                    ? (Lang.T("Авто (", "Auto (") + resolved + " / " + hw.LogicalCores + ")")
+                    : (resolved + Lang.T(" потоков", " threads"));
+            }
+        }
+
+        private static void StyleEnginePill(Button btn, bool active)
+        {
+            if (btn == null) return;
+            if (active)
+            {
+                btn.Background = new SolidColorBrush(C_EMERALD);
+                btn.Foreground = new SolidColorBrush(C_EMERALD_FG);
+                btn.BorderBrush = new SolidColorBrush(C_EMERALD);
+                btn.FontWeight = FontWeights.Bold;
+            }
+            else
+            {
+                btn.Background = new SolidColorBrush(C_CARD_SOFT);
+                btn.Foreground = new SolidColorBrush(C_TEXT);
+                btn.BorderBrush = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255));
+                btn.FontWeight = FontWeights.SemiBold;
+            }
+        }
+
         private void CommitLocalNick()
         {
             if (txtLocalNick == null) return;
-            string nick = txtLocalNick.Text.Trim();
-            if (string.IsNullOrEmpty(nick)) nick = "PPLPlayer";
+            string raw = txtLocalNick.Text.Trim();
+            StringBuilder clean = new StringBuilder(16);
+            for (int i = 0; i < raw.Length && clean.Length < 16; i++)
+            {
+                char ch = raw[i];
+                if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_')
+                {
+                    clean.Append(ch);
+                }
+            }
+            string nick = clean.ToString();
+            if (nick.Length < 3) nick = "PPLPlayer";
             if (txtLocalNick.Text != nick) txtLocalNick.Text = nick;
             if (!string.Equals(cfg.LocalUsername, nick, StringComparison.Ordinal))
             {
@@ -1620,6 +1875,29 @@ namespace PplLauncher
             RefreshAccountUi();
         }
 
+        private void CommitSettingsInputs()
+        {
+            if (cfg == null) return;
+            bool changed = false;
+            if (txtJava != null)
+            {
+                string j = txtJava.Text.Trim();
+                if (!string.Equals(cfg.JavaPath, j, StringComparison.Ordinal))
+                {
+                    cfg.JavaPath = j;
+                    changed = true;
+                }
+            }
+            if (cfg.LocalMode)
+            {
+                CommitLocalNick();
+            }
+            if (changed)
+            {
+                cfg.Save();
+            }
+        }
+
         private static string FormatRamLabel(int ramMb)
         {
             return (ramMb / 1024.0).ToString("0.0") + " GB (" + ramMb + " MB)";
@@ -1627,9 +1905,9 @@ namespace PplLauncher
 
         private void SwitchTab(string tab)
         {
-            if (activeTab == "settings" && cfg != null && cfg.LocalMode)
+            if (activeTab == "settings")
             {
-                CommitLocalNick();
+                CommitSettingsInputs();
             }
             activeTab = NormalizeTabKey(tab);
 
@@ -1751,6 +2029,10 @@ namespace PplLauncher
             }
             if (btnOpenDataDir != null) btnOpenDataDir.Content = Lang.T("Открыть", "Open");
             if (btnChangeDataDir != null) btnChangeDataDir.Content = Lang.T("Изменить...", "Change...");
+            if (lblGfxTitle != null) lblGfxTitle.Text = Lang.T("Графика:", "Graphics:");
+            if (btnGfxAuto != null) btnGfxAuto.Content = Lang.T("Авто", "Auto");
+            if (lblThreadsVal != null) lblThreadsVal.Text = Lang.T("Воркеры:", "Workers:");
+            RefreshEngineControlsUi();
             chkAutoJoin.Content = Lang.AutoJoinLabel;
             chkLocalMode.Content = Lang.LocalModeLabel;
             lblLocalNick.Text = Lang.LocalNickLabel;
@@ -1959,6 +2241,7 @@ namespace PplLauncher
 
         private async void OnSignInClick(object sender, RoutedEventArgs e)
         {
+            if (isBusy || isCheckingPass) return;
             if (account != null && !cfg.LocalMode)
             {
                 MicrosoftAuth.SignOut();
@@ -1969,7 +2252,6 @@ namespace PplLauncher
                 AppendLog("[Auth] Signed out.");
                 return;
             }
-            if (isBusy) return;
             isBusy = true;
             btnSignIn.IsEnabled = false;
             btnCheckPass.IsEnabled = false;
@@ -2044,22 +2326,33 @@ namespace PplLauncher
 
         private async void OnCheckPassClick(object sender, RoutedEventArgs e)
         {
-            if (isBusy) return;
+            if (isBusy || isCheckingPass) return;
             await RunPassCheckAsync();
         }
 
         private async Task RunPassCheckAsync()
         {
-            if (lastPing == null || !lastPing.Online) await RefreshPingAsync();
-            PassCheckResult res = await PepelandChecker.VerifyPassAsync(account, lastPing);
-            Color c = C_WARN;
-            if (res.State == PassState.LicenseVerifiedCheckCabinet) c = C_EMERALD;
-            else if (res.State == PassState.NoLicense || res.State == PassState.RejectedByServer || res.State == PassState.ServerOffline) c = C_ERR;
-            deviceBanner.Visibility = Visibility.Collapsed;
-            lblPassDetail.Visibility = Visibility.Visible;
-            SetBadge(res.Title, c);
-            SetPassDetail(res.Detail);
-            AppendLog("[Pass] " + res.State + ": " + res.Title);
+            if (isCheckingPass) return;
+            isCheckingPass = true;
+            if (btnCheckPass != null) btnCheckPass.IsEnabled = false;
+            try
+            {
+                if (lastPing == null || !lastPing.Online) await RefreshPingAsync();
+                PassCheckResult res = await PepelandChecker.VerifyPassAsync(account, lastPing);
+                Color c = C_WARN;
+                if (res.State == PassState.LicenseVerifiedCheckCabinet) c = C_EMERALD;
+                else if (res.State == PassState.NoLicense || res.State == PassState.RejectedByServer || res.State == PassState.ServerOffline) c = C_ERR;
+                deviceBanner.Visibility = Visibility.Collapsed;
+                lblPassDetail.Visibility = Visibility.Visible;
+                SetBadge(res.Title, c);
+                SetPassDetail(res.Detail);
+                AppendLog("[Pass] " + res.State + ": " + res.Title);
+            }
+            finally
+            {
+                isCheckingPass = false;
+                if (btnCheckPass != null && !isBusy) btnCheckPass.IsEnabled = true;
+            }
         }
 
         private async void OnInstallPackClick(object sender, RoutedEventArgs e)
@@ -2089,6 +2382,28 @@ namespace PplLauncher
                 );
                 cfg.InstalledVersion = ver;
                 cfg.Save();
+
+                if (RuntimeProvisioner.NeedsRuntimeProvision(cfg))
+                {
+                    await RuntimeProvisioner.EnsureRuntimeReadyAsync(
+                        cfg,
+                        delegate(int pct, string msg)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                progressBar.Value = pct;
+                                SetProgressText(pct + "%  •  " + msg);
+                            }));
+                        },
+                        AppendLog
+                    );
+                    if (txtJava != null && !string.IsNullOrWhiteSpace(cfg.JavaPath))
+                    {
+                        txtJava.Text = cfg.JavaPath;
+                        txtJava.ToolTip = cfg.JavaPath;
+                    }
+                }
+
                 packCompleteCacheValid = false;
                 isBusy = false;
                 ApplyStrings();
@@ -2118,13 +2433,7 @@ namespace PplLauncher
                 btnPlay.Background = new SolidColorBrush(C_ERR);
                 btnPlay.Foreground = Brushes.White;
                 btnPlay.BorderBrush = new SolidColorBrush(Color.FromArgb(160, 254, 202, 202));
-                btnPlay.Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = C_ERR,
-                    BlurRadius = 18,
-                    ShadowDepth = 0,
-                    Opacity = 0.38
-                };
+                btnPlay.Effect = EffectStopRed;
                 btnPlay.IsEnabled = true;
                 if (btnInstallPack != null) btnInstallPack.IsEnabled = false;
                 if (btnStopInLogs != null)
@@ -2140,13 +2449,7 @@ namespace PplLauncher
                 btnPlay.Background = new SolidColorBrush(C_EMERALD);
                 btnPlay.Foreground = new SolidColorBrush(C_EMERALD_FG);
                 btnPlay.BorderBrush = new SolidColorBrush(Color.FromArgb(145, 167, 243, 208));
-                btnPlay.Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = Color.FromRgb(16, 185, 129),
-                    BlurRadius = 18,
-                    ShadowDepth = 0,
-                    Opacity = 0.34
-                };
+                btnPlay.Effect = EffectPlayEmerald;
                 btnPlay.IsEnabled = !isBusy;
                 if (btnInstallPack != null) btnInstallPack.IsEnabled = !isBusy;
                 if (btnStopInLogs != null)
@@ -2265,15 +2568,41 @@ namespace PplLauncher
                     LauncherBootstrap.SyncBundledPplThemeIntoInstance(mrpPath, PackInstaller.InstanceDir);
                 }
 
-                Process launched = null;
-                launched = GameLauncher.Launch(
+                if (RuntimeProvisioner.NeedsRuntimeProvision(cfg))
+                {
+                    AppendLog("[Play] Provisioning standalone Minecraft 26.3 Fabric & Java 25 runtime...");
+                    await RuntimeProvisioner.EnsureRuntimeReadyAsync(
+                        cfg,
+                        delegate(int pct, string msg)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                progressBar.Value = pct;
+                                string line = pct + "%  •  " + msg;
+                                SetProgressText(line);
+                                if (lblHeroSub != null)
+                                {
+                                    lblHeroSub.Text = line;
+                                    lblHeroSub.Foreground = new SolidColorBrush(Color.FromRgb(187, 247, 208));
+                                }
+                            }));
+                        },
+                        AppendLog
+                    );
+                    if (txtJava != null && !string.IsNullOrWhiteSpace(cfg.JavaPath))
+                    {
+                        txtJava.Text = cfg.JavaPath;
+                        txtJava.ToolTip = cfg.JavaPath;
+                    }
+                }
+
+                Process launched = GameLauncher.Launch(
                     cfg,
                     account,
                     AppendLog,
-                    delegate(int exitCode)
+                    delegate(Process exitedProc, int exitCode)
                     {
                         AppendLog("[Launch] Game exited with code " + exitCode);
-                        Process exitedProc = launched;
                         Dispatcher.BeginInvoke(new Action(delegate
                         {
                             if (exitedProc != null && ReferenceEquals(activeGameProc, exitedProc))
@@ -2286,8 +2615,19 @@ namespace PplLauncher
                         }));
                     }
                 );
-                activeGameProc = launched;
-                isGameRunning = (launched != null);
+                bool alreadyExited = false;
+                try { alreadyExited = (launched == null || launched.HasExited); } catch { alreadyExited = true; }
+                if (alreadyExited)
+                {
+                    activeGameProc = null;
+                    isGameRunning = false;
+                    if (launched != null) { try { launched.Dispose(); } catch { } }
+                }
+                else
+                {
+                    activeGameProc = launched;
+                    isGameRunning = true;
+                }
                 isBusy = false;
                 ApplyStrings();
                 UpdateGameRunningUi();
@@ -2373,7 +2713,13 @@ namespace PplLauncher
             }
             if (logBuf.Length > 24000)
             {
-                logBuf.Remove(0, logBuf.Length - 16000);
+                int cut = logBuf.Length - 16000;
+                int nl = -1;
+                for (int i = cut; i < logBuf.Length; i++)
+                {
+                    if (logBuf[i] == '\n') { nl = i + 1; break; }
+                }
+                logBuf.Remove(0, nl > cut ? nl : cut);
             }
             if (txtLog != null)
             {
@@ -2412,6 +2758,7 @@ namespace PplLauncher
                 Lang.IsRu = (cfg.Lang != "en");
                 account = MicrosoftAuth.LoadSaved();
                 HubCosmetics.Load();
+                PplAvatar3DControl.ClearSkinSessionCache();
                 packCompleteCacheValid = false;
                 skinInitialized = false;
                 ApplyStrings();
@@ -2539,13 +2886,41 @@ namespace PplLauncher
                         mi.cbSize = Marshal.SizeOf(typeof(MonitorInfo));
                         if (GetMonitorInfo(hMon, ref mi))
                         {
-                            Point tl = DevicePixelsToDips(new Point(mi.rcWork.Left, mi.rcWork.Top));
-                            Point br = DevicePixelsToDips(new Point(mi.rcWork.Right, mi.rcWork.Bottom));
-                            double w = br.X - tl.X;
-                            double h = br.Y - tl.Y;
+                            double scaleX = 1.0;
+                            double scaleY = 1.0;
+                            bool gotMonDpi = false;
+                            try
+                            {
+                                uint dx, dy;
+                                if (GetDpiForMonitor(hMon, 0, out dx, out dy) == 0 && dx >= 72 && dy >= 72)
+                                {
+                                    scaleX = 96.0 / dx;
+                                    scaleY = 96.0 / dy;
+                                    gotMonDpi = true;
+                                }
+                            }
+                            catch { }
+
+                            double x, y, w, h;
+                            if (gotMonDpi)
+                            {
+                                x = mi.rcWork.Left * scaleX;
+                                y = mi.rcWork.Top * scaleY;
+                                w = (mi.rcWork.Right - mi.rcWork.Left) * scaleX;
+                                h = (mi.rcWork.Bottom - mi.rcWork.Top) * scaleY;
+                            }
+                            else
+                            {
+                                Point tl = DevicePixelsToDips(new Point(mi.rcWork.Left, mi.rcWork.Top));
+                                Point br = DevicePixelsToDips(new Point(mi.rcWork.Right, mi.rcWork.Bottom));
+                                x = tl.X;
+                                y = tl.Y;
+                                w = br.X - tl.X;
+                                h = br.Y - tl.Y;
+                            }
                             if (w >= 400 && h >= 300)
                             {
-                                return new Rect(tl.X, tl.Y, w, h);
+                                return new Rect(x, y, w, h);
                             }
                         }
                     }

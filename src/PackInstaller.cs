@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PplLauncher
@@ -92,7 +93,9 @@ namespace PplLauncher
                 string modsDir = Path.Combine(InstanceDir, "mods");
                 if (!Directory.Exists(modsDir)) return false;
 
-                HashSet<string> expectedMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                List<string> expectedSha1s = new List<string>();
+                List<string> expectedPaths = new List<string>();
+                HashSet<string> seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 using (ZipArchive zip = ZipFile.OpenRead(mrpackPath))
                 {
@@ -120,7 +123,18 @@ namespace PplLauncher
                         if (norm.StartsWith("mods/", StringComparison.OrdinalIgnoreCase))
                         {
                             string fn = Path.GetFileName(norm);
-                            if (!string.IsNullOrEmpty(fn)) expectedMods.Add(fn);
+                            if (string.IsNullOrEmpty(fn)) continue;
+                            string modPath = Path.Combine(modsDir, fn);
+                            if (!seenPaths.Add(modPath)) continue;
+
+                            string sha1 = "";
+                            if (fo.ContainsKey("hashes"))
+                            {
+                                IDictionary<string, object> h = JsonUtil.AsDict(fo["hashes"]);
+                                sha1 = JsonUtil.GetStr(h, "sha1", "").ToLowerInvariant();
+                            }
+                            expectedSha1s.Add(sha1);
+                            expectedPaths.Add(modPath);
                         }
                     }
 
@@ -131,19 +145,22 @@ namespace PplLauncher
                             e.FullName.StartsWith("client-overrides/mods/", StringComparison.OrdinalIgnoreCase))
                         {
                             string fn = Path.GetFileName(e.FullName);
-                            if (!string.IsNullOrEmpty(fn)) expectedMods.Add(fn);
+                            if (string.IsNullOrEmpty(fn)) continue;
+                            string modPath = Path.Combine(modsDir, fn);
+                            if (!seenPaths.Add(modPath)) continue;
+                            expectedSha1s.Add("");
+                            expectedPaths.Add(modPath);
                         }
                     }
                 }
 
-                if (expectedMods.Count == 0) return false;
+                if (expectedPaths.Count == 0) return false;
 
-                foreach (string fn in expectedMods)
+                // Parallel multi-threaded Rust SHA-1 verification across all mod jars
+                bool[] validFlags = NativeCore.VerifySha1Batch(expectedSha1s, expectedPaths);
+                for (int i = 0; i < validFlags.Length; i++)
                 {
-                    string modPath = Path.Combine(modsDir, fn);
-                    if (!File.Exists(modPath)) return false;
-                    FileInfo fi = new FileInfo(modPath);
-                    if (fi.Length <= 0) return false;
+                    if (!validFlags[i]) return false;
                 }
 
                 return true;
@@ -207,7 +224,7 @@ namespace PplLauncher
                     }
                 }
 
-                bool ok = (total == 182 && serverOnlySkipped == 4 && clientFiles == 178);
+                bool ok = (total == 183 && serverOnlySkipped == 4 && clientFiles == 179 && overrideMods == 4);
                 return (ok ? "PASS" : "FAIL")
                     + " version=" + versionId
                     + " total=" + total
@@ -315,7 +332,7 @@ namespace PplLauncher
                         log("[Pack] Preserved " + preservedOverrides + " existing user config/setting files.");
                     }
 
-                    // 2. Download or copy client files from modrinth.index.json
+                    // 2. Verify existing client files in parallel via Rust multi-threaded SHA-1, then reuse/download missing concurrently
                     IList files = idx.ContainsKey("files") ? JsonUtil.AsList(idx["files"]) : null;
                     if (files == null)
                     {
@@ -324,11 +341,9 @@ namespace PplLauncher
 
                     int total = files.Count;
                     int skippedServerOnly = 0;
-                    int clientTotal = 0;
-                    int alreadyValid = 0;
-                    int reused = 0;
-                    int downloaded = 0;
-                    List<string> failedFiles = new List<string>();
+                    List<PackFileSpec> clientSpecs = new List<PackFileSpec>();
+                    List<string> batchSha1s = new List<string>();
+                    List<string> batchPaths = new List<string>();
 
                     for (int i = 0; i < total; i++)
                     {
@@ -344,7 +359,6 @@ namespace PplLauncher
                         string relPath = JsonUtil.GetStr(fo, "path", "");
                         if (string.IsNullOrEmpty(relPath)) continue;
 
-                        clientTotal++;
                         string dst = SafeCombineUnderRoot(inst, relPath);
                         string fn = Path.GetFileName(dst);
 
@@ -367,26 +381,62 @@ namespace PplLauncher
                             sha1 = JsonUtil.GetStr(h, "sha1", "").ToLowerInvariant();
                         }
 
-                        bool ok = File.Exists(dst) && (string.IsNullOrEmpty(sha1) || ComputeSha1(dst) == sha1);
-                        if (ok)
+                        List<string> urls = new List<string>();
+                        if (fo.ContainsKey("downloads"))
                         {
-                            alreadyValid++;
+                            IList dlList = JsonUtil.AsList(fo["downloads"]);
+                            if (dlList != null)
+                            {
+                                for (int u = 0; u < dlList.Count; u++)
+                                {
+                                    if (dlList[u] == null) continue;
+                                    string uStr = dlList[u].ToString();
+                                    if (IsAllowedHttpUrl(uStr)) urls.Add(uStr);
+                                }
+                            }
                         }
 
-                        if (!ok && !string.IsNullOrEmpty(fn) && localCacheByName.ContainsKey(fn))
+                        clientSpecs.Add(new PackFileSpec(relPath, dst, fn, sha1, urls));
+                        batchSha1s.Add(sha1);
+                        batchPaths.Add(dst);
+                    }
+
+                    int clientTotal = clientSpecs.Count;
+                    reportProgress(27, Lang.T("Проверка целостности файлов (Rust)...", "Verifying file integrity (Rust)..."));
+                    bool[] alreadyOkFlags = NativeCore.VerifySha1Batch(batchSha1s, batchPaths);
+
+                    int alreadyValid = 0;
+                    int reused = 0;
+                    int downloaded = 0;
+                    int completedCount = 0;
+                    List<PackFileSpec> toDownload = new List<PackFileSpec>();
+
+                    for (int i = 0; i < clientSpecs.Count; i++)
+                    {
+                        PackFileSpec spec = clientSpecs[i];
+                        if (alreadyOkFlags[i])
                         {
-                            List<string> candidates = localCacheByName[fn];
+                            alreadyValid++;
+                            completedCount++;
+                            continue;
+                        }
+
+                        bool reusedOk = false;
+                        if (!string.IsNullOrEmpty(spec.FileName) && localCacheByName.ContainsKey(spec.FileName))
+                        {
+                            List<string> candidates = localCacheByName[spec.FileName];
                             for (int c = 0; c < candidates.Count; c++)
                             {
                                 string cand = candidates[c];
                                 try
                                 {
                                     if (!File.Exists(cand)) continue;
-                                    if (string.IsNullOrEmpty(sha1) || ComputeSha1(cand) == sha1)
+                                    if (string.IsNullOrEmpty(spec.Sha1) || ComputeSha1(cand) == spec.Sha1)
                                     {
-                                        CopyFileAtomically(cand, dst);
-                                        ok = true;
+                                        CopyFileAtomically(cand, spec.DestPath);
+                                        reusedOk = true;
                                         reused++;
+                                        completedCount++;
                                         break;
                                     }
                                 }
@@ -394,68 +444,53 @@ namespace PplLauncher
                             }
                         }
 
-                        if (!ok && fo.ContainsKey("downloads"))
+                        if (!reusedOk)
                         {
-                            IList urls = JsonUtil.AsList(fo["downloads"]);
-                            if (urls != null)
+                            toDownload.Add(spec);
+                        }
+                    }
+
+                    if (clientTotal > 0)
+                    {
+                        int basePct = 28 + (int)(completedCount * 70.0 / clientTotal);
+                        reportProgress(basePct, Lang.T("Проверено: ", "Verified: ") + completedCount + "/" + clientTotal);
+                    }
+
+                    List<string> failedFiles = new List<string>();
+                    object syncObj = new object();
+
+                    if (toDownload.Count > 0)
+                    {
+                        using (SemaphoreSlim sem = new SemaphoreSlim(6, 6))
+                        {
+                            List<Task> dlTasks = new List<Task>(toDownload.Count);
+                            for (int d = 0; d < toDownload.Count; d++)
                             {
-                                for (int u = 0; u < urls.Count && !ok; u++)
+                                PackFileSpec capturedSpec = toDownload[d];
+                                dlTasks.Add(DownloadPackFileAsync(capturedSpec, sem, log).ContinueWith(delegate(Task<bool> t)
                                 {
-                                    if (urls[u] == null) continue;
-                                    string urlStr = urls[u].ToString();
-                                    if (!IsAllowedHttpUrl(urlStr)) continue;
-
-                                    for (int attempt = 0; attempt < 2 && !ok; attempt++)
+                                    bool ok = !t.IsFaulted && !t.IsCanceled && t.Result;
+                                    int doneNow;
+                                    lock (syncObj)
                                     {
-                                        if (attempt > 0) System.Threading.Thread.Sleep(600);
-                                        string tmp = dst + ".tmp." + Guid.NewGuid().ToString("N");
-                                        try
+                                        completedCount++;
+                                        doneNow = completedCount;
+                                        if (ok)
                                         {
-                                            using (HttpResponseMessage resp = Http.GetAsync(urlStr, HttpCompletionOption.ResponseHeadersRead).Result)
-                                            {
-                                                if (!resp.IsSuccessStatusCode)
-                                                {
-                                                    continue;
-                                                }
-                                                DownloadStreamWithCap(resp.Content.ReadAsStreamAsync().Result, tmp, 256L * 1024L * 1024L);
-                                            }
-
-                                            if (!string.IsNullOrEmpty(sha1))
-                                            {
-                                                string actualSha1 = ComputeSha1(tmp);
-                                                if (!string.Equals(actualSha1, sha1, StringComparison.OrdinalIgnoreCase))
-                                                {
-                                                    log("[Pack] SHA-1 mismatch for " + fn + " from " + urlStr);
-                                                    try { File.Delete(tmp); } catch { }
-                                                    continue;
-                                                }
-                                            }
-
-                                            MoveTempIntoPlace(tmp, dst);
-                                            tmp = null;
-                                            ok = true;
                                             downloaded++;
                                         }
-                                        catch
+                                        else
                                         {
-                                            if (!string.IsNullOrEmpty(tmp) && File.Exists(tmp))
-                                            {
-                                                try { File.Delete(tmp); } catch { }
-                                            }
+                                            failedFiles.Add(capturedSpec.RelPath);
+                                            log("[Pack] FAILED to install: " + capturedSpec.RelPath);
                                         }
                                     }
-                                }
+                                    int pct = 28 + (int)(doneNow * 70.0 / Math.Max(1, clientTotal));
+                                    reportProgress(pct, capturedSpec.FileName);
+                                }));
                             }
+                            Task.WhenAll(dlTasks.ToArray()).GetAwaiter().GetResult();
                         }
-
-                        if (!ok)
-                        {
-                            failedFiles.Add(relPath);
-                            log("[Pack] FAILED to install: " + relPath);
-                        }
-
-                        int pct = 25 + (int)((i + 1) * 73.0 / Math.Max(1, total));
-                        reportProgress(pct, fn);
                     }
 
                     if (failedFiles.Count > 0)
@@ -505,6 +540,105 @@ namespace PplLauncher
             {
                 Entry = entry;
                 RelativePath = relativePath;
+            }
+        }
+
+        private class PackFileSpec
+        {
+            public readonly string RelPath;
+            public readonly string DestPath;
+            public readonly string FileName;
+            public readonly string Sha1;
+            public readonly List<string> Urls;
+
+            public PackFileSpec(string relPath, string destPath, string fileName, string sha1, List<string> urls)
+            {
+                RelPath = relPath;
+                DestPath = destPath;
+                FileName = fileName;
+                Sha1 = sha1;
+                Urls = urls;
+            }
+        }
+
+        private static async Task<bool> DownloadPackFileAsync(PackFileSpec spec, SemaphoreSlim sem, Action<string> log)
+        {
+            if (spec == null || spec.Urls == null || spec.Urls.Count == 0) return false;
+            const long MaxPackFileBytes = 256L * 1024L * 1024L;
+
+            await sem.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                for (int u = 0; u < spec.Urls.Count; u++)
+                {
+                    string urlStr = spec.Urls[u];
+                    for (int attempt = 0; attempt < 2; attempt++)
+                    {
+                        if (attempt > 0) await Task.Delay(600).ConfigureAwait(false);
+                        string tmp = spec.DestPath + ".tmp." + Guid.NewGuid().ToString("N");
+                        try
+                        {
+                            using (HttpResponseMessage resp = await Http.GetAsync(urlStr, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                            {
+                                if (!resp.IsSuccessStatusCode) continue;
+                                if (resp.Content.Headers.ContentLength.HasValue && resp.Content.Headers.ContentLength.Value > MaxPackFileBytes)
+                                {
+                                    continue;
+                                }
+                                using (Stream src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                                {
+                                    await DownloadStreamWithCapAsync(src, tmp, MaxPackFileBytes).ConfigureAwait(false);
+                                }
+                            }
+
+                            if (!string.IsNullOrEmpty(spec.Sha1))
+                            {
+                                string actualSha1 = ComputeSha1(tmp);
+                                if (!string.Equals(actualSha1, spec.Sha1, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    log("[Pack] SHA-1 mismatch for " + spec.FileName + " from " + urlStr);
+                                    try { File.Delete(tmp); } catch { }
+                                    continue;
+                                }
+                            }
+
+                            MoveTempIntoPlace(tmp, spec.DestPath);
+                            tmp = null;
+                            return true;
+                        }
+                        catch
+                        {
+                            if (!string.IsNullOrEmpty(tmp) && File.Exists(tmp))
+                            {
+                                try { File.Delete(tmp); } catch { }
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+            finally
+            {
+                sem.Release();
+            }
+        }
+
+        private static async Task DownloadStreamWithCapAsync(Stream src, string dstPath, long maxBytes)
+        {
+            using (FileStream fs = new FileStream(dstPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
+            {
+                byte[] buffer = new byte[65536];
+                long total = 0;
+                int read;
+                while ((read = await src.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+                {
+                    total += read;
+                    if (total > maxBytes)
+                    {
+                        throw new IOException("Downloaded file exceeded size limit (" + maxBytes + " bytes)");
+                    }
+                    await fs.WriteAsync(buffer, 0, read).ConfigureAwait(false);
+                }
             }
         }
 
@@ -572,26 +706,6 @@ namespace PplLauncher
                 || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static void DownloadStreamWithCap(Stream src, string dstPath, long maxBytes)
-        {
-            using (src)
-            using (FileStream fs = new FileStream(dstPath, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                byte[] buffer = new byte[65536];
-                long total = 0;
-                int read;
-                while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
-                {
-                    total += read;
-                    if (total > maxBytes)
-                    {
-                        throw new IOException("Downloaded file exceeded size limit (" + maxBytes + " bytes)");
-                    }
-                    fs.Write(buffer, 0, read);
-                }
-            }
-        }
-
         private static string SafeCombineUnderRoot(string rootDir, string relPath)
         {
             if (string.IsNullOrWhiteSpace(relPath))
@@ -625,6 +739,29 @@ namespace PplLauncher
             {
                 string profilesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ModrinthApp", "profiles");
                 if (!Directory.Exists(profilesRoot)) return cache;
+
+                // Fast native Rust multi-profile cache indexer
+                string rustTsv = NativeCore.IndexModrinthCacheTsv(profilesRoot);
+                if (rustTsv != null)
+                {
+                    if (rustTsv.Length == 0) return cache;
+                    string[] lines = rustTsv.Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        int tab = lines[i].IndexOf('\t');
+                        if (tab <= 0 || tab + 1 >= lines[i].Length) continue;
+                        string fn = lines[i].Substring(0, tab);
+                        string fp = lines[i].Substring(tab + 1);
+                        List<string> list;
+                        if (!cache.TryGetValue(fn, out list))
+                        {
+                            list = new List<string>();
+                            cache[fn] = list;
+                        }
+                        list.Add(fp);
+                    }
+                    return cache;
+                }
 
                 string[] subDirs = new string[] { "mods", "shaderpacks", "resourcepacks" };
                 string[] patterns = new string[] { "*.jar", "*.zip", "*.zip" };
@@ -720,17 +857,7 @@ namespace PplLauncher
 
         private static string ComputeSha1(string filePath)
         {
-            using (FileStream fs = File.OpenRead(filePath))
-            using (SHA1 sha = SHA1.Create())
-            {
-                byte[] hash = sha.ComputeHash(fs);
-                StringBuilder sb = new StringBuilder(hash.Length * 2);
-                for (int i = 0; i < hash.Length; i++)
-                {
-                    sb.Append(hash[i].ToString("x2"));
-                }
-                return sb.ToString();
-            }
+            return NativeCore.Sha1FileHex(filePath);
         }
     }
 }

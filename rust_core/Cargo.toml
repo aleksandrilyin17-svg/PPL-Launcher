@@ -1,0 +1,16 @@
+[package]
+name = "ppl_core"
+version = "1.0.4"
+edition = "2021"
+description = "Native high-performance Rust core for PPL Launcher (crypto, 3D voxel mesher, spring physics, Minecraft SLP)"
+
+[lib]
+name = "ppl_core"
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

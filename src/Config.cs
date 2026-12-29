@@ -18,6 +18,8 @@ namespace PplLauncher
         public string LastAccountUuid = "";
         public string MicrosoftClientId = DefaultMicrosoftClientId;
         public string InstalledVersion = "";
+        public string GraphicsBackend = "vulkan";
+        public int WorkerThreads = 0; // 0 = auto (detected by Rust NativeCore)
 
         public static string DataDir
         {
@@ -47,6 +49,22 @@ namespace PplLauncher
                         if (string.IsNullOrWhiteSpace(cfg.MicrosoftClientId) || cfg.MicrosoftClientId.Trim() == "00000000402b5328")
                         {
                             cfg.MicrosoftClientId = DefaultMicrosoftClientId;
+                            migrated = true;
+                        }
+                        string gb = (cfg.GraphicsBackend ?? "").Trim().ToLowerInvariant();
+                        if (gb != "vulkan" && gb != "opengl" && gb != "default")
+                        {
+                            cfg.GraphicsBackend = "vulkan";
+                            migrated = true;
+                        }
+                        else if (cfg.GraphicsBackend != gb)
+                        {
+                            cfg.GraphicsBackend = gb;
+                            migrated = true;
+                        }
+                        if (cfg.WorkerThreads < 0 || cfg.WorkerThreads > 16)
+                        {
+                            cfg.WorkerThreads = 0;
                             migrated = true;
                         }
                         if (string.IsNullOrWhiteSpace(cfg.JavaPath) || !File.Exists(cfg.JavaPath))

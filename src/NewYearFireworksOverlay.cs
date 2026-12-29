@@ -103,6 +103,11 @@ namespace PplLauncher
         private readonly List<Rocket> rockets = new List<Rocket>();
         private readonly List<Spark> sparks = new List<Spark>();
         private readonly Random rng = new Random(20270101);
+        private IntPtr rustFwHandle = IntPtr.Zero;
+        private readonly double[] rustRocketsBuf = new double[NativeCore.FwMaxRockets * NativeCore.FwRocketStride];
+        private readonly double[] rustSparksBuf = new double[NativeCore.FwMaxSparks * NativeCore.FwSparkStride];
+        private int rustRocketCount;
+        private int rustSparkCount;
         private bool isActive = false;
         private bool windowMinimized = false;
         private bool hookedRendering = false;
@@ -116,7 +121,16 @@ namespace PplLauncher
             Focusable = false;
             ClipToBounds = true;
             Visibility = Visibility.Collapsed;
-            Unloaded += delegate { UnhookRendering(); };
+            rustFwHandle = NativeCore.FwCreate(20270101UL);
+            Unloaded += delegate
+            {
+                UnhookRendering();
+                if (rustFwHandle != IntPtr.Zero)
+                {
+                    NativeCore.FwDestroy(rustFwHandle);
+                    rustFwHandle = IntPtr.Zero;
+                }
+            };
         }
 
         public bool IsActive
@@ -141,6 +155,9 @@ namespace PplLauncher
                 UnhookRendering();
                 rockets.Clear();
                 sparks.Clear();
+                rustRocketCount = 0;
+                rustSparkCount = 0;
+                if (rustFwHandle != IntPtr.Zero) NativeCore.FwReset(rustFwHandle);
                 Visibility = Visibility.Collapsed;
                 InvalidateVisual();
             }
@@ -174,6 +191,14 @@ namespace PplLauncher
         {
             if (width < 100) width = 1120;
             if (height < 100) height = 680;
+            if (rustFwHandle != IntPtr.Zero)
+            {
+                NativeCore.FwPrewarm(rustFwHandle, width, height);
+                NativeCore.FwStepAndPack(rustFwHandle, 0.0, width, height, rustRocketsBuf, rustSparksBuf, out rustRocketCount, out rustSparkCount);
+                InvalidateVisual();
+                return;
+            }
+
             rockets.Clear();
             sparks.Clear();
             spawnCooldown = 0.0;
@@ -228,7 +253,14 @@ namespace PplLauncher
 
             double w = ActualWidth > 10 ? ActualWidth : 1120;
             double h = ActualHeight > 10 ? ActualHeight : 680;
-            StepSimulation(dt, w, h);
+            if (rustFwHandle != IntPtr.Zero)
+            {
+                NativeCore.FwStepAndPack(rustFwHandle, dt, w, h, rustRocketsBuf, rustSparksBuf, out rustRocketCount, out rustSparkCount);
+            }
+            else
+            {
+                StepSimulation(dt, w, h);
+            }
             InvalidateVisual();
         }
 
@@ -368,7 +400,88 @@ namespace PplLauncher
             int rocketHaloBucket = ToAlphaBucket(95);
             int rocketHotBucket = ToAlphaBucket(240);
 
-            // Draw rising rockets & luminous trails using pre-frozen brushes/pens (zero per-frame allocations)
+            // Fast zero-allocation SoA Rust particle render path
+            if (rustFwHandle != IntPtr.Zero)
+            {
+                for (int i = 0; i < rustRocketCount; i++)
+                {
+                    int b = i * NativeCore.FwRocketStride;
+                    double rx = rustRocketsBuf[b];
+                    double ry = rustRocketsBuf[b + 1];
+                    int ci = ((int)rustRocketsBuf[b + 2]) % Palette.Length;
+                    if (ci < 0) ci = 0;
+                    int tc = (int)rustRocketsBuf[b + 3];
+                    if (tc > 10) tc = 10;
+
+                    for (int t = 1; t < tc; t++)
+                    {
+                        double frac = 1.0 - ((double)t / tc);
+                        byte a = (byte)(frac * 185);
+                        if (a < 8) continue;
+                        Pen pen = PenCache[ci, ToAlphaBucket(a), ToPenWidthBucket(1.2 + frac * 1.6)];
+                        dc.DrawLine(
+                            pen,
+                            new Point(rustRocketsBuf[b + 4 + t - 1], rustRocketsBuf[b + 14 + t - 1]),
+                            new Point(rustRocketsBuf[b + 4 + t], rustRocketsBuf[b + 14 + t])
+                        );
+                    }
+                    dc.DrawEllipse(ColorBrushCache[ci, rocketHaloBucket], null, new Point(rx, ry), 5.0, 5.0);
+                    dc.DrawEllipse(WhiteBrushCache[rocketHotBucket], null, new Point(rx, ry), 2.0, 2.0);
+                }
+
+                for (int i = 0; i < rustSparkCount; i++)
+                {
+                    int b = i * NativeCore.FwSparkStride;
+                    double sx = rustSparksBuf[b];
+                    double sy = rustSparksBuf[b + 1];
+                    double px = rustSparksBuf[b + 2];
+                    double py = rustSparksBuf[b + 3];
+                    double life = rustSparksBuf[b + 4];
+                    double maxLife = rustSparksBuf[b + 5];
+                    double size = rustSparksBuf[b + 6];
+                    int ci = ((int)rustSparksBuf[b + 7]) % Palette.Length;
+                    if (ci < 0) ci = 0;
+                    bool twinkle = rustSparksBuf[b + 8] > 0.5;
+
+                    double ratio = maxLife > 0.0001 ? (life / maxLife) : 0.0;
+                    if (ratio <= 0.01) continue;
+                    double fade = Math.Pow(ratio, 1.45);
+                    if (twinkle && ratio < 0.45 && (((int)(life * 30.0)) & 1) == 0)
+                    {
+                        fade *= 0.45;
+                    }
+                    byte coreA = (byte)Math.Min(255, Math.Max(0, (int)(fade * 235)));
+                    byte haloA = (byte)Math.Min(255, Math.Max(0, (int)(fade * 64)));
+                    byte trailA = (byte)Math.Min(255, Math.Max(0, (int)(fade * 190)));
+
+                    if (trailA > 10)
+                    {
+                        double dx = sx - px;
+                        double dy = sy - py;
+                        Point tailPt = new Point(sx - dx * 5.4, sy - dy * 5.4);
+                        Pen trailPen = PenCache[ci, ToAlphaBucket(trailA), ToPenWidthBucket(Math.Max(1.0, size * 0.72))];
+                        dc.DrawLine(trailPen, tailPt, new Point(sx, sy));
+                    }
+
+                    Point center = new Point(sx, sy);
+                    if (haloA > 6)
+                    {
+                        dc.DrawEllipse(ColorBrushCache[ci, ToAlphaBucket(haloA)], null, center, size * 2.2, size * 2.2);
+                    }
+                    if (coreA > 10)
+                    {
+                        dc.DrawEllipse(ColorBrushCache[ci, ToAlphaBucket(coreA)], null, center, size, size);
+                        if (ratio > 0.45)
+                        {
+                            byte hotA = (byte)(coreA * 0.85);
+                            dc.DrawEllipse(WhiteBrushCache[ToAlphaBucket(hotA)], null, center, size * 0.5, size * 0.5);
+                        }
+                    }
+                }
+                return;
+            }
+
+            // Draw rising rockets & luminous trails using pre-frozen brushes/pens (managed fallback)
             for (int i = 0; i < rockets.Count; i++)
             {
                 Rocket r = rockets[i];

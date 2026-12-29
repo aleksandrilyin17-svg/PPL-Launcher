@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -33,8 +34,6 @@ namespace PplLauncher
         private static readonly Color C_SEL_BORDER = Color.FromArgb(170, 34, 197, 94);
         private static readonly Color C_TEXT = Color.FromRgb(241, 245, 249);
         private static readonly Color C_MUTED = Color.FromRgb(148, 163, 184);
-        private static readonly Color C_WARN = Color.FromRgb(245, 158, 11);
-        private static readonly Color C_ROSE = Color.FromRgb(244, 63, 94);
         private static readonly Color C_CANCEL_BG = Color.FromArgb(190, 58, 28, 34);
         private static readonly Color C_CANCEL_FG = Color.FromRgb(254, 202, 202);
         private static readonly Color C_CANCEL_BORDER = Color.FromArgb(130, 239, 68, 68);
@@ -72,6 +71,7 @@ namespace PplLauncher
         private TextBlock lblShotsEmptyTitle;
         private TextBlock lblShotsEmptyHint;
         private List<ShotEntry> currentShots = new List<ShotEntry>();
+        private int shotsRenderVersion;
 
         // =====================================================================
         // Schematics state & controls (WIP placeholder)
@@ -942,6 +942,7 @@ namespace PplLauncher
         private void RenderShotsGallery()
         {
             if (shotsWrap == null || lblShotsCount == null) return;
+            int renderVer = ++shotsRenderVersion;
             lblShotsCount.Text = Lang.T("Всего снимков: ", "Total screenshots: ") + currentShots.Count;
             shotsWrap.Children.Clear();
 
@@ -959,11 +960,11 @@ namespace PplLauncher
             {
                 ShotEntry shot = currentShots[i];
                 if (shot == null) continue;
-                shotsWrap.Children.Add(BuildShotCard(shot));
+                shotsWrap.Children.Add(BuildShotCard(shot, renderVer));
             }
         }
 
-        private UIElement BuildShotCard(ShotEntry shot)
+        private UIElement BuildShotCard(ShotEntry shot, int renderVer)
         {
             Border card = new Border
             {
@@ -985,7 +986,7 @@ namespace PplLauncher
             string capturedPath = shot.FullPath;
             string capturedName = string.IsNullOrEmpty(shot.FileName) ? Path.GetFileName(capturedPath ?? "") : shot.FileName;
 
-            // 16:9 thumbnail box
+            // 16:9 thumbnail box (decoded asynchronously off the UI thread so large folders never stutter!)
             Border imgWrap = new Border
             {
                 CornerRadius = new CornerRadius(8),
@@ -995,27 +996,41 @@ namespace PplLauncher
                 ClipToBounds = true,
                 Cursor = Cursors.Hand
             };
-            BitmapImage thumb = LoadBitmapSafe(capturedPath, 320);
-            if (thumb != null)
+            TextBlock placeholder = new TextBlock
             {
-                imgWrap.Child = new Image
-                {
-                    Source = thumb,
-                    Stretch = Stretch.UniformToFill
-                };
-            }
-            else
+                Text = "...",
+                Foreground = new SolidColorBrush(C_MUTED),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            imgWrap.Child = placeholder;
+
+            Task.Run(delegate
             {
-                imgWrap.Child = new TextBlock
+                return LoadBitmapSafe(capturedPath, 320);
+            }).ContinueWith(delegate(Task<BitmapImage> t)
+            {
+                if (t.IsFaulted || t.IsCanceled) return;
+                BitmapImage thumb = t.Result;
+                imgWrap.Dispatcher.BeginInvoke(new Action(delegate
                 {
-                    Text = "IMG",
-                    Foreground = new SolidColorBrush(C_MUTED),
-                    FontSize = 12,
-                    FontWeight = FontWeights.SemiBold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-            }
+                    if (renderVer != shotsRenderVersion) return;
+                    if (thumb != null)
+                    {
+                        imgWrap.Child = new Image
+                        {
+                            Source = thumb,
+                            Stretch = Stretch.UniformToFill
+                        };
+                    }
+                    else
+                    {
+                        placeholder.Text = "IMG";
+                    }
+                }), DispatcherPriority.Background);
+            });
             imgWrap.MouseLeftButtonDown += delegate { OpenFileDefault(capturedPath); };
             Grid.SetRow(imgWrap, 0);
             cg.Children.Add(imgWrap);
@@ -1826,56 +1841,6 @@ namespace PplLauncher
             };
         }
 
-        private static Border MakeInputBox(string placeholder, double height, out TextBox tb, out TextBlock ph)
-        {
-            Border wrap = new Border
-            {
-                Height = height,
-                CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(C_INPUT_BG),
-                BorderBrush = new SolidColorBrush(C_BORDER),
-                BorderThickness = new Thickness(1)
-            };
-
-            Grid host = new Grid();
-            ph = new TextBlock
-            {
-                Text = placeholder,
-                Foreground = new SolidColorBrush(Color.FromArgb(150, 148, 163, 184)),
-                FontSize = 12.5,
-                Margin = new Thickness(11, 0, 11, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                IsHitTestVisible = false,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            tb = new TextBox
-            {
-                Text = "",
-                Background = Brushes.Transparent,
-                Foreground = new SolidColorBrush(C_TEXT),
-                CaretBrush = Brushes.White,
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(10, 0, 10, 0),
-                FontSize = 12.5,
-                VerticalContentAlignment = VerticalAlignment.Center,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden
-            };
-
-            TextBlock capturedPh = ph;
-            TextBox capturedTb = tb;
-            tb.TextChanged += delegate
-            {
-                capturedPh.Visibility = string.IsNullOrEmpty(capturedTb.Text)
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-            };
-
-            host.Children.Add(ph);
-            host.Children.Add(tb);
-            wrap.Child = host;
-            return wrap;
-        }
-
         private static Button MakeActionBtn(string text, Color bg, Color fg, double h)
         {
             Button b = new Button
@@ -1930,48 +1895,6 @@ namespace PplLauncher
                 Cursor = Cursors.Hand
             };
             b.Template = BuildRoundTemplate(7);
-            return b;
-        }
-
-        private static void StyleTabPill(Button btn, bool active)
-        {
-            if (btn == null) return;
-            if (active)
-            {
-                btn.Background = new SolidColorBrush(C_EMERALD);
-                btn.Foreground = new SolidColorBrush(C_EMERALD_FG);
-                btn.BorderBrush = new SolidColorBrush(C_EMERALD);
-                btn.FontWeight = FontWeights.Bold;
-            }
-            else
-            {
-                btn.Background = new SolidColorBrush(C_CARD_SOFT);
-                btn.Foreground = new SolidColorBrush(C_TEXT);
-                btn.BorderBrush = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255));
-                btn.FontWeight = FontWeights.SemiBold;
-            }
-        }
-
-        private static Border MakeTinyBadge(string text, Color accent)
-        {
-            Border b = new Border
-            {
-                CornerRadius = new CornerRadius(5),
-                Background = new SolidColorBrush(Color.FromArgb(42, accent.R, accent.G, accent.B)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(120, accent.R, accent.G, accent.B)),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(6, 1, 6, 1),
-                Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            b.Child = new TextBlock
-            {
-                Text = text,
-                Foreground = new SolidColorBrush(accent),
-                FontSize = 10,
-                FontWeight = FontWeights.Bold,
-                VerticalAlignment = VerticalAlignment.Center
-            };
             return b;
         }
 
@@ -2062,28 +1985,6 @@ namespace PplLauncher
             return a + "  •  " + b;
         }
 
-        private static void CopyText(string text)
-        {
-            try
-            {
-                if (!string.IsNullOrEmpty(text)) Clipboard.SetText(text);
-            }
-            catch { }
-        }
-
-        private static void OpenUrl(string url)
-        {
-            if (string.IsNullOrWhiteSpace(url)) return;
-            Uri uri;
-            if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out uri)) return;
-            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-            try { Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true }); } catch { }
-        }
-
         private static void OpenFileDefault(string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
@@ -2099,20 +2000,6 @@ namespace PplLauncher
                 Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
             }
             catch { }
-        }
-
-        private static void RevealInExplorer(string filePath, string fallbackDir)
-        {
-            try
-            {
-                if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
-                {
-                    Process.Start("explorer.exe", "/select,\"" + filePath + "\"");
-                    return;
-                }
-            }
-            catch { }
-            OpenFolder(fallbackDir);
         }
     }
 }

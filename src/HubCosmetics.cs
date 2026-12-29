@@ -408,13 +408,14 @@ namespace PplLauncher
             }
             sorted.Sort();
 
+            int sy = adventSeasonYear > 0 ? adventSeasonYear : HolidayClock.GetSeasonStartYear(HolidayClock.Now);
             Dictionary<string, object> o = new Dictionary<string, object>();
             o["claimed"] = sorted;
-            o["seasonYear"] = adventSeasonYear > 0 ? adventSeasonYear : HolidayClock.GetSeasonStartYear(HolidayClock.Now);
+            o["seasonYear"] = sy;
             o["noQuests"] = true;
             o["missedDaysClaimable"] = true;
             o["timeLocked"] = true;
-            o["extendedUntil"] = "2027-01-10";
+            o["extendedUntil"] = (sy + 1) + "-01-10";
             return o;
         }
 

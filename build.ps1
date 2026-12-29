@@ -1,5 +1,6 @@
 param(
-    [switch]$NoBundle
+    [switch]$NoBundle,
+    [switch]$SkipRustBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,7 +13,11 @@ $tmpExe = Join-Path $root 'PPL-Launcher.new.exe'
 $ico = Join-Path $root 'assets\ppl.ico'
 $manifest = Join-Path $root 'assets\app.manifest'
 $logoPng = Join-Path $root 'assets\pepe_mark_64.png'
+$horizonAgentJar = Join-Path $root 'assets\ppl_rust_agent.jar'
 $mrpack = Join-Path $root 'pack\PPL-26.3-fabric.mrpack'
+$rustDir = Join-Path $root 'rust_core'
+$rustTargetDir = Join-Path $env:TEMP 'ppl_rust_target'
+$rustDll = Join-Path $rustTargetDir 'x86_64-pc-windows-gnu\release\ppl_core.dll'
 $bundleZip = Join-Path $env:TEMP ('ppl_launcher_bundle_' + [Guid]::NewGuid().ToString('N') + '.zip')
 
 $refs = @(
@@ -30,6 +35,21 @@ $refs = @(
 )
 
 try {
+    if (-not $SkipRustBuild -and (Test-Path (Join-Path $rustDir 'Cargo.toml'))) {
+        $cargo = Get-Command cargo -ErrorAction SilentlyContinue
+        $cargoExe = if ($cargo) { $cargo.Source } else { Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
+        if (Test-Path $cargoExe) {
+            Push-Location $rustDir
+            try {
+                & $cargoExe build --release --target x86_64-pc-windows-gnu --target-dir $rustTargetDir
+                if ($LASTEXITCODE -ne 0) { throw "Rust build failed: $LASTEXITCODE" }
+            }
+            finally {
+                Pop-Location
+            }
+        }
+    }
+
     $srcs = Get-ChildItem (Join-Path $root 'src') -Filter '*.cs' | ForEach-Object { $_.FullName }
     $argsList = @('/nologo', '/warn:4', '/target:winexe', '/platform:x64', '/optimize+', "/out:$tmpExe", "/win32icon:$ico")
     if (Test-Path $manifest) {
@@ -39,6 +59,14 @@ try {
 
     if (Test-Path $logoPng) {
         $argsList += "/resource:$logoPng,PplLauncher.logo.png"
+    }
+
+    if (Test-Path $rustDll) {
+        $argsList += "/resource:$rustDll,PplLauncher.ppl_core.dll"
+    }
+
+    if (Test-Path $horizonAgentJar) {
+        $argsList += "/resource:$horizonAgentJar,PplLauncher.ppl_rust_agent.jar"
     }
 
     if (-not $NoBundle) {
@@ -51,7 +79,7 @@ try {
                 $base = Join-Path $root $folder
                 if (Test-Path $base) {
                     foreach ($f in Get-ChildItem $base -Recurse -File) {
-                        if ($f.Name -ieq 'potop.wav' -or $f.Name -ieq 'potop.mp4' -or $f.Name -ieq 'potop_cover.png' -or $f.Name -ieq 'app.manifest') { continue }
+                        if ($f.Name -ieq 'potop.wav' -or $f.Name -ieq 'potop.mp4' -or $f.Name -ieq 'potop_cover.png' -or $f.Name -ieq 'app.manifest' -or $f.Name -ieq 'ppl_rust_agent.jar') { continue }
                         $rel = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
                         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
                     }

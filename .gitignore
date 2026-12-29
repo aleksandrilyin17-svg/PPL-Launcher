@@ -1,7 +1,13 @@
+# Agent local rules notebook & release staging draft
+AGENTS.md
+PENDING_RELEASE.md
+
 # Compiled launcher binaries (published in GitHub Releases)
 PPL-Launcher.exe
 PPL-Launcher*.exe
 *.exe
+*.dll
+rust_core/target/
 
 # Large pack archive (>100 MB GitHub git limit; published in GitHub Releases)
 pack/*.mrpack
@@ -10,6 +16,9 @@ pack/*.mrpack
 assets/potop.wav
 assets/potop.mp4
 assets/potop_cover.png
+
+# Local server runtime (e.g. PaperMC Folia)
+server/
 
 # User instance, runtime data, tokens, and caches
 instance/

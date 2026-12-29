@@ -25,6 +25,8 @@ namespace PplLauncher
         private static bool setupCompleted;
         private static string configuredDataDir = "";
         private static string installedBundleSig = "";
+        private static string cachedEmbeddedSig = "";
+        private static string cachedEmbeddedPackSha256 = "";
         private static string savedLang = "ru";
         private static bool devFallbackMode;
 
@@ -187,26 +189,48 @@ namespace PplLauncher
 
         public static string GetEmbeddedBundleSignature()
         {
+            if (!string.IsNullOrEmpty(cachedEmbeddedSig)) return cachedEmbeddedSig;
             try
             {
                 Assembly asm = Assembly.GetExecutingAssembly();
-                long bundleLen = 0;
-                long packLen = 0;
-                using (Stream s1 = asm.GetManifestResourceStream(ResBundleZip))
+                string bundleHash = ComputeEmbeddedResourceSha256(asm, ResBundleZip);
+                string packHash = ComputeEmbeddedResourceSha256(asm, ResPackMrpack);
+                string dllHash = ComputeEmbeddedResourceSha256(asm, NativeCore.EmbeddedDllResource);
+                cachedEmbeddedPackSha256 = packHash;
+
+                if (!string.IsNullOrEmpty(bundleHash) || !string.IsNullOrEmpty(packHash))
                 {
-                    if (s1 != null) bundleLen = s1.Length;
-                }
-                using (Stream s2 = asm.GetManifestResourceStream(ResPackMrpack))
-                {
-                    if (s2 != null) packLen = s2.Length;
-                }
-                if (bundleLen > 0 || packLen > 0)
-                {
-                    return "emb:" + bundleLen + ":" + packLen;
+                    string b16 = bundleHash.Length >= 16 ? bundleHash.Substring(0, 16) : bundleHash;
+                    string p16 = packHash.Length >= 16 ? packHash.Substring(0, 16) : packHash;
+                    string d12 = dllHash.Length >= 12 ? dllHash.Substring(0, 12) : dllHash;
+                    cachedEmbeddedSig = "emb2:" + b16 + ":" + p16 + ":" + d12;
+                    return cachedEmbeddedSig;
                 }
             }
             catch { }
-            return "loose:v1";
+            return "loose:v2";
+        }
+
+        private static string ComputeEmbeddedResourceSha256(Assembly asm, string resourceName)
+        {
+            try
+            {
+                using (Stream s = asm.GetManifestResourceStream(resourceName))
+                {
+                    if (s == null) return "";
+                    using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                    {
+                        byte[] hash = sha.ComputeHash(s);
+                        StringBuilder sb = new StringBuilder(64);
+                        for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2"));
+                        return sb.ToString();
+                    }
+                }
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         public static bool NeedsFirstRunSetup()
@@ -437,7 +461,7 @@ namespace PplLauncher
                 {
                     using (packStream)
                     {
-                        bool alreadySameSize = false;
+                        bool alreadyUpToDate = false;
                         try
                         {
                             if (File.Exists(packDstPath))
@@ -445,13 +469,22 @@ namespace PplLauncher
                                 FileInfo fi = new FileInfo(packDstPath);
                                 if (fi.Length == packStream.Length && fi.Length > 1024 * 1024)
                                 {
-                                    alreadySameSize = true;
+                                    GetEmbeddedBundleSignature();
+                                    string expectedSha = cachedEmbeddedPackSha256;
+                                    if (!string.IsNullOrEmpty(expectedSha))
+                                    {
+                                        string existingSha = NativeCore.Sha256FileHex(packDstPath);
+                                        if (string.Equals(existingSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            alreadyUpToDate = true;
+                                        }
+                                    }
                                 }
                             }
                         }
                         catch { }
 
-                        if (!alreadySameSize)
+                        if (!alreadyUpToDate)
                         {
                             CopyStreamAtomicallyWithProgress(packStream, packDstPath, 45, 94, report);
                         }
@@ -558,20 +591,54 @@ namespace PplLauncher
                             Directory.CreateDirectory(parent);
                         }
 
+                        byte[] entryBytes;
+                        using (MemoryStream ms = new MemoryStream())
+                        using (Stream es = entry.Open())
+                        {
+                            es.CopyTo(ms);
+                            entryBytes = ms.ToArray();
+                        }
+
                         bool needsCopy = !File.Exists(dst);
                         if (!needsCopy)
                         {
                             try
                             {
                                 FileInfo fi = new FileInfo(dst);
-                                if (fi.Length != entry.Length) needsCopy = true;
+                                if (fi.Length != entryBytes.Length)
+                                {
+                                    needsCopy = true;
+                                }
+                                else
+                                {
+                                    string expectedSha = NativeCore.Sha256BytesHex(entryBytes);
+                                    string existingSha = NativeCore.Sha256FileHex(dst);
+                                    if (!string.Equals(expectedSha, existingSha, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        needsCopy = true;
+                                    }
+                                }
                             }
                             catch { needsCopy = true; }
                         }
 
                         if (needsCopy)
                         {
-                            try { ExtractZipEntryAtomically(entry, dst); } catch { }
+                            string tmp = dst + ".tmp." + Guid.NewGuid().ToString("N");
+                            try
+                            {
+                                File.WriteAllBytes(tmp, entryBytes);
+                                MoveIntoPlace(tmp, dst);
+                                tmp = null;
+                            }
+                            catch { }
+                            finally
+                            {
+                                if (!string.IsNullOrEmpty(tmp) && File.Exists(tmp))
+                                {
+                                    try { File.Delete(tmp); } catch { }
+                                }
+                            }
                         }
                     }
                 }

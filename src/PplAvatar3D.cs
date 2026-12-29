@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -140,10 +142,25 @@ namespace PplLauncher
         private static readonly HttpClient SkinHttp = CreateSkinHttpClient();
         private static readonly Dictionary<string, ParsedBbModel> ModelCache = new Dictionary<string, ParsedBbModel>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, BitmapSource> TextureCache = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
-        private static readonly Dictionary<BitmapSource, BitmapSource> UpscaledCache = new Dictionary<BitmapSource, BitmapSource>();
+        private static readonly ConditionalWeakTable<BitmapSource, BitmapSource> UpscaledCache = new ConditionalWeakTable<BitmapSource, BitmapSource>();
         private static readonly HashSet<string> SessionRefreshedSkins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, Task<SkinFetchResult>> InFlightSkinFetches = new Dictionary<string, Task<SkinFetchResult>>(StringComparer.OrdinalIgnoreCase);
         private static BitmapSource DefaultSkinBitmap;
+
+        // Reusable UI-thread FFI scratch buffers for Rust voxel mesher (zero per-skin GC churn)
+        private static double[] VoxelPosScratch = new double[2048 * 12];
+        private static double[] VoxelNrmScratch = new double[2048 * 12];
+        private static double[] VoxelUvScratch = new double[2048 * 8];
+        private static int[] VoxelIdxScratch = new int[2048 * 6];
+        private static int VoxelScratchCapQuads = 2048;
+
+        public static void ClearSkinSessionCache()
+        {
+            lock (SessionRefreshedSkins)
+            {
+                SessionRefreshedSkins.Clear();
+            }
+        }
 
         // UI & 3D scene fields
         private readonly bool showRotateButton;
@@ -238,6 +255,9 @@ namespace PplLauncher
         private bool animStoppedExplicitly;
         private bool windowMinimized;
         private readonly DispatcherTimer animTimer;
+        private readonly Stopwatch animClock = Stopwatch.StartNew();
+        private readonly double[] rustPhysState = new double[NativeCore.PhysicsStateLen];
+        private readonly double[] rustPhysOut = new double[NativeCore.PhysicsOutLen];
 
         static PplAvatar3DControl()
         {
@@ -403,6 +423,9 @@ namespace PplLauncher
             this.Child = rootGrid;
 
             // Default procedural skin + live cosmetics
+            rustPhysState[1] = yawAngle;
+            rustPhysState[2] = prevYawAngle;
+            rustPhysState[3] = targetYaw;
             currentSkin = GetOrCreateDefaultSkin();
             currentSkinSlim = false;
             RebuildPlayerMesh();
@@ -592,6 +615,9 @@ namespace PplLauncher
             yawAngle = degrees;
             prevYawAngle = degrees;
             targetYaw = degrees;
+            rustPhysState[1] = degrees;
+            rustPhysState[2] = degrees;
+            rustPhysState[3] = degrees;
             if (playerYawRot != null)
             {
                 playerYawRot.Angle = yawAngle;
@@ -601,6 +627,7 @@ namespace PplLauncher
         public void ToggleFlip180()
         {
             targetYaw += 180.0;
+            rustPhysState[3] = targetYaw;
         }
 
         public void StopAnimation()
@@ -623,7 +650,11 @@ namespace PplLauncher
             if (animTimer == null || animStoppedExplicitly) return;
             if (this.IsVisible && !windowMinimized)
             {
-                if (!animTimer.IsEnabled) animTimer.Start();
+                if (!animTimer.IsEnabled)
+                {
+                    animClock.Restart();
+                    animTimer.Start();
+                }
             }
             else
             {
@@ -640,6 +671,8 @@ namespace PplLauncher
             isDragging = true;
             lastMousePos = e.GetPosition(dragSurface);
             targetYaw = yawAngle;
+            rustPhysState[1] = yawAngle;
+            rustPhysState[3] = targetYaw;
             dragSurface.CaptureMouse();
             e.Handled = true;
         }
@@ -652,6 +685,8 @@ namespace PplLauncher
             lastMousePos = cur;
             yawAngle += dx * 0.65;
             targetYaw = yawAngle;
+            rustPhysState[1] = yawAngle;
+            rustPhysState[3] = targetYaw;
             playerYawRot.Angle = yawAngle;
         }
 
@@ -678,8 +713,87 @@ namespace PplLauncher
 
         private void OnAnimTick(object sender, EventArgs e)
         {
-            const double dt = 0.02;
-            animPhase += 0.042;
+            double elapsed = animClock.Elapsed.TotalSeconds;
+            animClock.Restart();
+            double dt = Clamp(elapsed > 0.0005 ? elapsed : 0.02, 0.004, 0.05);
+
+            // Fast native Rust 19-spring damper + articulated skeleton kinematics (zero per-frame allocs!)
+            rustPhysState[1] = yawAngle;
+            rustPhysState[3] = targetYaw;
+            if (NativeCore.StepAvatarPhysics(rustPhysState, dt, isDragging, rustPhysOut))
+            {
+                double[] o = rustPhysOut;
+                animPhase = rustPhysState[0];
+                yawAngle = o[0];
+                prevYawAngle = rustPhysState[2];
+                playerYawRot.Angle = yawAngle;
+
+                playerBobTrans.OffsetY = o[1];
+                torsoPitchRot.Angle = o[2];
+                torsoYawRot.Angle = o[3];
+                headPitchRot.Angle = o[4];
+                headYawRot.Angle = o[5];
+                headRollRot.Angle = o[6];
+
+                leftArmPitchRot.Angle = o[7];
+                rightArmPitchRot.Angle = o[8];
+                leftArmRollRot.Angle = o[9];
+                rightArmRollRot.Angle = o[10];
+                leftLegPitchRot.Angle = o[11];
+                rightLegPitchRot.Angle = o[12];
+
+                int capeN = Math.Min(6, capeSegPitchRots.Count);
+                for (int i = 0; i < capeN; i++)
+                {
+                    capeSegPitchRots[i].Angle = o[13 + i];
+                    if (i < capeSegRollRots.Count) capeSegRollRots[i].Angle = o[19 + i];
+                }
+
+                ApplyBoneRot("left_inner", 0.0, o[25], o[26]);
+                ApplyBoneRot("right_inner", 0.0, o[27], o[28]);
+                ApplyBoneRot("left_outer", 0.0, o[29], o[30]);
+                ApplyBoneRot("right_outer", 0.0, o[31], o[32]);
+
+                ApplyBoneRot("phys_tail_1", o[33], 0.0, o[34]);
+                ApplyBoneRot("phys_tail_2", o[35], 0.0, o[36]);
+                ApplyBoneRot("phys_pom", o[37], 0.0, o[38]);
+
+                ApplyBoneRot("phys_ear_l", o[39], 0.0, o[40]);
+                ApplyBoneRot("phys_ear_r", o[41], 0.0, o[42]);
+
+                ApplyBoneRot("phys_flap_l", o[43], 0.0, o[44]);
+                ApplyBoneRot("phys_flap_r", o[45], 0.0, o[46]);
+                ApplyBoneRot("phys_sway_l", o[47], 0.0, o[48]);
+                ApplyBoneRot("phys_sway_r", o[49], 0.0, o[50]);
+
+                ApplyBoneRot("phys_chain_1", o[51], 0.0, o[52]);
+                ApplyBoneRot("phys_chain_2", o[53], 0.0, o[54]);
+                ApplyBoneRot("phys_chain_3", o[55], 0.0, o[56]);
+
+                ApplyBoneRot("phys_antenna", o[57], 0.0, o[58]);
+
+                ApplyBoneRot("phys_lantern", o[59], 0.0, o[60]);
+                ApplyBoneRot("phys_tassel", o[61], 0.0, o[62]);
+
+                ApplyBoneRot("phys_head", o[63], o[64], o[65]);
+                ApplyBoneRot("phys_scarf", o[66], 0.0, o[67]);
+                ApplyBoneRot("phys_leg_l", o[68], 0.0, 0.0);
+                ApplyBoneRot("phys_leg_r", o[69], 0.0, 0.0);
+                ApplyBoneRot("phys_arm_l", o[70], 0.0, 0.0);
+                ApplyBoneRot("phys_arm_r", o[71], 0.0, 0.0);
+
+                ApplyBoneTransform("phys_ring", 5.0, o[72], 0.0, 0.0, o[73], 0.0);
+                ApplyBoneTransform("phys_orbit", -4.0, o[74], 0.0, 0.0, o[75], 0.0);
+                ApplyBoneTransform("phys_crystal_l", 0.0, o[76], 0.0, 0.0, o[77], 0.0);
+                ApplyBoneTransform("phys_crystal_r", 0.0, o[78], 0.0, 0.0, o[79], 0.0);
+
+                if (auraOrbitRot != null) auraOrbitRot.Angle = o[80];
+                if (auraBobTrans != null) auraBobTrans.OffsetY = o[81];
+                return;
+            }
+
+            // Managed fallback (framerate-independent real dt)
+            animPhase += 2.1 * dt;
 
             // Smooth 180-degree turntable easing when ToggleFlip180() was triggered
             if (!isDragging)
@@ -687,7 +801,8 @@ namespace PplLauncher
                 double diff = targetYaw - yawAngle;
                 if (Math.Abs(diff) > 0.2)
                 {
-                    yawAngle += diff * 0.16;
+                    double alpha = 1.0 - Math.Exp(-8.72 * dt);
+                    yawAngle += diff * alpha;
                     playerYawRot.Angle = yawAngle;
                 }
                 else if (Math.Abs(diff) > 0.001)
@@ -1102,34 +1217,34 @@ namespace PplLauncher
                     texW, texH, null);
             }
 
-            // --- OUTER 3D VOXEL-MESHED OVERLAY LAYERS (zero alpha=0 Z-buffer holes!) ---
+            // --- OUTER 3D VOXEL-MESHED OVERLAY LAYERS (zero alpha=0 Z-buffer holes + 0.04 clearance prevents Z-fighting!) ---
             byte[] skinPixels = ExtractBgraPixels(skin);
             int skinPw = skin.PixelWidth;
             int skinPh = skin.PixelHeight;
 
-            AddOverlayBox(headMeshGroup, -4.4, 23.6, -4.4, 4.4, 32.4, 4.4, 0.40, overlayMat,
+            AddOverlayBox(headMeshGroup, -4.4, 23.6, -4.4, 4.4, 32.4, 4.4, 0.36, overlayMat,
                 skinPixels, skinPw, skinPh, texW, texH,
                 40, 8, 8, 8, 56, 8, 8, 8, 48, 8, 8, 8, 32, 8, 8, 8, 40, 0, 8, 8, 48, 0, 8, 8, null);
 
             if (!isLegacy32)
             {
-                AddOverlayBox(torsoMeshGroup, -4.25, 11.75, -2.25, 4.25, 24.25, 2.25, 0.25, overlayMat,
+                AddOverlayBox(torsoMeshGroup, -4.25, 11.75, -2.25, 4.25, 24.25, 2.25, 0.21, overlayMat,
                     skinPixels, skinPw, skinPh, texW, texH,
                     20, 36, 8, 12, 32, 36, 8, 12, 28, 36, 4, 12, 16, 36, 4, 12, 20, 32, 8, 4, 28, 32, 8, 4, null);
 
-                AddOverlayBox(rightArmMeshGroup, 3.76, 11.74, -2.25, 4.0 + armW + 0.25, 24.25, 2.25, 0.25, overlayMat,
+                AddOverlayBox(rightArmMeshGroup, 3.76, 11.74, -2.25, 4.0 + armW + 0.25, 24.25, 2.25, 0.21, overlayMat,
                     skinPixels, skinPw, skinPh, texW, texH,
                     44, 36, armW, 12, 44 + armW + 4, 36, armW, 12, 44 + armW, 36, 4, 12, 40, 36, 4, 12, 44, 32, armW, 4, 44 + armW, 32, armW, 4, null);
 
-                AddOverlayBox(leftArmMeshGroup, -4.0 - armW - 0.25, 11.74, -2.25, -3.76, 24.25, 2.25, 0.25, overlayMat,
+                AddOverlayBox(leftArmMeshGroup, -4.0 - armW - 0.25, 11.74, -2.25, -3.76, 24.25, 2.25, 0.21, overlayMat,
                     skinPixels, skinPw, skinPh, texW, texH,
                     52, 52, armW, 12, 52 + armW + 4, 52, armW, 12, 52 + armW, 52, 4, 12, 48, 52, 4, 12, 52, 48, armW, 4, 52 + armW, 48, armW, 4, null);
 
-                AddOverlayBox(rightLegMeshGroup, 0.01, -0.22, -2.24, 4.24, 12.22, 2.24, 0.24, overlayMat,
+                AddOverlayBox(rightLegMeshGroup, 0.01, -0.22, -2.24, 4.24, 12.22, 2.24, 0.20, overlayMat,
                     skinPixels, skinPw, skinPh, texW, texH,
                     4, 36, 4, 12, 12, 36, 4, 12, 8, 36, 4, 12, 0, 36, 4, 12, 4, 32, 4, 4, 8, 32, 4, 4, null);
 
-                AddOverlayBox(leftLegMeshGroup, -4.24, -0.22, -2.24, -0.01, 12.22, 2.24, 0.24, overlayMat,
+                AddOverlayBox(leftLegMeshGroup, -4.24, -0.22, -2.24, -0.01, 12.22, 2.24, 0.20, overlayMat,
                     skinPixels, skinPw, skinPh, texW, texH,
                     4, 52, 4, 12, 12, 52, 4, 12, 8, 52, 4, 12, 0, 52, 4, 12, 4, 48, 4, 4, 8, 48, 4, 4, null);
             }
@@ -1144,15 +1259,18 @@ namespace PplLauncher
                 if (px == null) return src;
                 int pw = src.PixelWidth;
                 int ph = src.PixelHeight;
-                for (int i = 0; i < px.Length; i += 4)
+                if (!NativeCore.MakeOpaqueSkinBgra(px))
                 {
-                    if (px[i + 3] <= 12)
+                    for (int i = 0; i < px.Length; i += 4)
                     {
-                        px[i] = 0;
-                        px[i + 1] = 0;
-                        px[i + 2] = 0;
+                        if (px[i + 3] <= 12)
+                        {
+                            px[i] = 0;
+                            px[i + 1] = 0;
+                            px[i + 2] = 0;
+                        }
+                        px[i + 3] = 255;
                     }
-                    px[i + 3] = 255;
                 }
                 WriteableBitmap wb = new WriteableBitmap(pw, ph, 96.0, 96.0, PixelFormats.Bgra32, null);
                 wb.WritePixels(new Int32Rect(0, 0, pw, ph), px, pw * 4, 0);
@@ -1241,6 +1359,71 @@ namespace PplLauncher
             byte[] pixels, int pw, int ph, double texW, double texH,
             double rx, double ry, double rw, double rh)
         {
+            // Fast native Rust greedy 2D mesher + 3D perimeter extrusion
+            if (NativeCore.IsAvailable && pixels != null && pw > 0 && ph > 0)
+            {
+                NativeCore.VoxelFaceSpec spec = new NativeCore.VoxelFaceSpec
+                {
+                    TlX = tl.X, TlY = tl.Y, TlZ = tl.Z,
+                    TrX = tr.X, TrY = tr.Y, TrZ = tr.Z,
+                    BlX = bl.X, BlY = bl.Y, BlZ = bl.Z,
+                    Nx = normal.X, Ny = normal.Y, Nz = normal.Z,
+                    Depth = depth,
+                    TexW = texW, TexH = texH,
+                    Rx = rx, Ry = ry, Rw = rw, Rh = rh,
+                    Pw = pw, Ph = ph
+                };
+
+                int quads = NativeCore.BuildVoxelOverlayFace(
+                    ref spec,
+                    pixels,
+                    VoxelPosScratch,
+                    VoxelNrmScratch,
+                    VoxelUvScratch,
+                    VoxelIdxScratch,
+                    VoxelScratchCapQuads
+                );
+
+                if (quads == -2 && VoxelScratchCapQuads < 8192)
+                {
+                    VoxelScratchCapQuads = 8192;
+                    VoxelPosScratch = new double[VoxelScratchCapQuads * 12];
+                    VoxelNrmScratch = new double[VoxelScratchCapQuads * 12];
+                    VoxelUvScratch = new double[VoxelScratchCapQuads * 8];
+                    VoxelIdxScratch = new int[VoxelScratchCapQuads * 6];
+                    quads = NativeCore.BuildVoxelOverlayFace(
+                        ref spec,
+                        pixels,
+                        VoxelPosScratch,
+                        VoxelNrmScratch,
+                        VoxelUvScratch,
+                        VoxelIdxScratch,
+                        VoxelScratchCapQuads
+                    );
+                }
+
+                if (quads >= 0)
+                {
+                    if (quads == 0) return;
+                    int baseVertex = mesh.Positions.Count;
+                    int vertCount = quads * 4;
+                    for (int v = 0; v < vertCount; v++)
+                    {
+                        int po = v * 3;
+                        int to = v * 2;
+                        mesh.Positions.Add(new Point3D(VoxelPosScratch[po], VoxelPosScratch[po + 1], VoxelPosScratch[po + 2]));
+                        mesh.Normals.Add(new Vector3D(VoxelNrmScratch[po], VoxelNrmScratch[po + 1], VoxelNrmScratch[po + 2]));
+                        mesh.TextureCoordinates.Add(new Point(VoxelUvScratch[to], VoxelUvScratch[to + 1]));
+                    }
+                    int idxCount = quads * 6;
+                    for (int i = 0; i < idxCount; i++)
+                    {
+                        mesh.TriangleIndices.Add(baseVertex + VoxelIdxScratch[i]);
+                    }
+                    return;
+                }
+            }
+
             double sx = pw / texW;
             double sy = ph / texH;
             int px0 = (int)Math.Round(rx * sx);
@@ -2144,30 +2327,33 @@ namespace PplLauncher
                 int dstStride = dw * 4;
                 byte[] dstPx = new byte[dstStride * dh];
 
-                for (int y = 0; y < h; y++)
+                if (!NativeCore.UpscaleNearestBgra(srcPx, w, h, scale, dstPx))
                 {
-                    int srcRow = y * srcStride;
-                    int dstRow0 = (y * scale) * dstStride;
-                    for (int x = 0; x < w; x++)
+                    for (int y = 0; y < h; y++)
                     {
-                        int si = srcRow + x * 4;
-                        byte b0 = srcPx[si];
-                        byte b1 = srcPx[si + 1];
-                        byte b2 = srcPx[si + 2];
-                        byte b3 = srcPx[si + 3];
-                        int dxBase = dstRow0 + (x * scale) * 4;
-                        for (int sx = 0; sx < scale; sx++)
+                        int srcRow = y * srcStride;
+                        int dstRow0 = (y * scale) * dstStride;
+                        for (int x = 0; x < w; x++)
                         {
-                            int di = dxBase + sx * 4;
-                            dstPx[di] = b0;
-                            dstPx[di + 1] = b1;
-                            dstPx[di + 2] = b2;
-                            dstPx[di + 3] = b3;
+                            int si = srcRow + x * 4;
+                            byte b0 = srcPx[si];
+                            byte b1 = srcPx[si + 1];
+                            byte b2 = srcPx[si + 2];
+                            byte b3 = srcPx[si + 3];
+                            int dxBase = dstRow0 + (x * scale) * 4;
+                            for (int sx = 0; sx < scale; sx++)
+                            {
+                                int di = dxBase + sx * 4;
+                                dstPx[di] = b0;
+                                dstPx[di + 1] = b1;
+                                dstPx[di + 2] = b2;
+                                dstPx[di + 3] = b3;
+                            }
                         }
-                    }
-                    for (int sy = 1; sy < scale; sy++)
-                    {
-                        Buffer.BlockCopy(dstPx, dstRow0, dstPx, dstRow0 + sy * dstStride, dstStride);
+                        for (int sy = 1; sy < scale; sy++)
+                        {
+                            Buffer.BlockCopy(dstPx, dstRow0, dstPx, dstRow0 + sy * dstStride, dstStride);
+                        }
                     }
                 }
 
@@ -2175,8 +2361,8 @@ namespace PplLauncher
                 wb.WritePixels(new Int32Rect(0, 0, dw, dh), dstPx, dstStride, 0);
                 wb.Freeze();
 
-                if (UpscaledCache.Count > 48) UpscaledCache.Clear();
-                UpscaledCache[src] = wb;
+                UpscaledCache.Remove(src);
+                UpscaledCache.Add(src, wb);
                 return wb;
             }
             catch
@@ -2628,7 +2814,7 @@ namespace PplLauncher
                                                     string model = JsonUtil.GetStr(meta, "model", "");
                                                     if (string.Equals(model, "slim", StringComparison.OrdinalIgnoreCase)) isSlimModel = true;
                                                 }
-                                                if (!string.IsNullOrEmpty(skinUrl))
+                                                if (!string.IsNullOrEmpty(skinUrl) && IsAllowedSkinHttpUrl(skinUrl))
                                                 {
                                                     using (HttpResponseMessage imgResp = SkinHttp.GetAsync(skinUrl).Result)
                                                     {
@@ -2753,6 +2939,15 @@ namespace PplLauncher
             return false;
         }
 
+        private static bool IsAllowedSkinHttpUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            Uri uri;
+            if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out uri)) return false;
+            return string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool DetectSlimSkinHeuristic(BitmapSource skin)
         {
             if (skin == null || skin.PixelWidth != skin.PixelHeight) return false;
@@ -2760,6 +2955,11 @@ namespace PplLauncher
             if (px == null) return false;
             int pw = skin.PixelWidth;
             int ph = skin.PixelHeight;
+            bool rustSlim;
+            if (NativeCore.TryDetectSlimSkinBgra(px, pw, ph, out rustSlim))
+            {
+                return rustSlim;
+            }
             bool rightColVisible = HasVisiblePixels(px, pw, ph, 64.0, 64.0, 54.0, 20.0, 2.0, 12.0);
             bool armCoreVisible = HasVisiblePixels(px, pw, ph, 64.0, 64.0, 44.0, 20.0, 3.0, 12.0);
             return armCoreVisible && !rightColVisible;

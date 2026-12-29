@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
 
@@ -109,6 +110,12 @@ namespace PplLauncher
 
         public static string DetectJava25()
         {
+            string rustJava = NativeCore.DetectJava25(RuntimeProvisioner.LauncherJavaDir);
+            if (!string.IsNullOrEmpty(rustJava) && File.Exists(rustJava)) return rustJava;
+
+            string launcherJava = RuntimeProvisioner.FindInstalledLauncherJava25();
+            if (!string.IsNullOrEmpty(launcherJava)) return launcherJava;
+
             string found = ScanJava25Subdirs(Path.Combine(ModrinthMetaDir, "java_versions"));
             if (!string.IsNullOrEmpty(found)) return found;
 
@@ -175,14 +182,47 @@ namespace PplLauncher
             get
             {
                 string dataDir = LauncherConfig.DataDir;
-                if (CanRepresentInAnsi(dataDir))
+                if (IsAsciiOnly(dataDir))
                 {
                     return Path.Combine(dataDir, "ppl_launch.args");
                 }
+                string shortDataDir = TryGetAsciiShortPath(dataDir);
+                if (!string.IsNullOrEmpty(shortDataDir))
+                {
+                    return Path.Combine(shortDataDir, "ppl_launch.args");
+                }
                 string safeTemp = Path.Combine(Path.GetTempPath(), "PPL-Launcher");
-                if (!Directory.Exists(safeTemp)) Directory.CreateDirectory(safeTemp);
-                return Path.Combine(safeTemp, "ppl_launch.args");
+                try { if (!Directory.Exists(safeTemp)) Directory.CreateDirectory(safeTemp); } catch { }
+                if (IsAsciiOnly(safeTemp))
+                {
+                    return Path.Combine(safeTemp, "ppl_launch.args");
+                }
+                string shortTemp = TryGetAsciiShortPath(safeTemp);
+                if (!string.IsNullOrEmpty(shortTemp))
+                {
+                    return Path.Combine(shortTemp, "ppl_launch.args");
+                }
+                string pub = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PPL-Launcher");
+                try { if (!Directory.Exists(pub)) Directory.CreateDirectory(pub); } catch { }
+                return Path.Combine(pub, "ppl_launch.args");
             }
+        }
+
+        private static string TryGetAsciiShortPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            try
+            {
+                StringBuilder sb = new StringBuilder(1024);
+                uint len = GetShortPathName(path, sb, (uint)sb.Capacity);
+                if (len > 0 && len < sb.Capacity)
+                {
+                    string sp = sb.ToString();
+                    if (!string.IsNullOrEmpty(sp) && IsAsciiOnly(sp)) return sp;
+                }
+            }
+            catch { }
+            return null;
         }
 
         public static void DeleteLaunchArgsFile()
@@ -200,10 +240,15 @@ namespace PplLauncher
 
         public static Process Launch(LauncherConfig cfg, AuthAccount account, Action<string> onLog)
         {
-            return Launch(cfg, account, onLog, null);
+            return Launch(cfg, account, onLog, (Action<Process, int>)null);
         }
 
         public static Process Launch(LauncherConfig cfg, AuthAccount account, Action<string> onLog, Action<int> onExited)
+        {
+            return Launch(cfg, account, onLog, onExited == null ? (Action<Process, int>)null : delegate(Process p, int code) { onExited(code); });
+        }
+
+        public static Process Launch(LauncherConfig cfg, AuthAccount account, Action<string> onLog, Action<Process, int> onExited)
         {
             Action<string> log = onLog ?? delegate(string m) { };
             LaunchPlan plan = PrepareLaunch(cfg, account, false);
@@ -214,6 +259,10 @@ namespace PplLauncher
 
             log("[Launch] Starting " + plan.VersionId + " as " + plan.Username + " (" + plan.RamMb + " MB RAM)");
             log("[Launch] Java: " + plan.JavaExe);
+            if (!string.IsNullOrEmpty(plan.HorizonAgentJar))
+            {
+                log("[Launch] Horizon Rust FFM Agent: " + plan.HorizonAgentJar);
+            }
             log("[Launch] Classpath entries: " + plan.ClasspathCount + " (missing: " + plan.MissingLibraryCount + ")");
             log("[Launch] Args file: " + plan.ArgsFilePath);
 
@@ -245,7 +294,7 @@ namespace PplLauncher
                 {
                     int exitCode = -1;
                     try { exitCode = proc.ExitCode; } catch { }
-                    try { onExited(exitCode); } catch { }
+                    try { onExited(proc, exitCode); } catch { }
                 };
             }
 
@@ -283,6 +332,10 @@ namespace PplLauncher
             bool hasAbsGameDir = Path.IsPathRooted(plan.InstanceDir)
                 && (plan.ArgsFileContent.IndexOf("--gameDir\r\n" + expectedGameDir, StringComparison.Ordinal) >= 0
                     || plan.ArgsFileContent.IndexOf("--gameDir\n" + expectedGameDir, StringComparison.Ordinal) >= 0);
+            bool hasHorizonAgent = !NativeCore.IsAvailable
+                || (!string.IsNullOrEmpty(plan.HorizonAgentJar)
+                    && File.Exists(plan.HorizonAgentJar)
+                    && plan.ArgsFileContent.IndexOf("-javaagent:", StringComparison.Ordinal) >= 0);
 
             bool ok = javaExists
                 && plan.VersionId == "26.3-0.20.1"
@@ -296,7 +349,8 @@ namespace PplLauncher
                 && usesForwardSlashesOnly
                 && noTokenInArgsFile
                 && x64ArchAllowed
-                && hasAbsGameDir;
+                && hasAbsGameDir
+                && hasHorizonAgent;
 
             StringBuilder sb = new StringBuilder();
             sb.AppendLine((ok ? "PASS" : "FAIL") + " LaunchDryRun");
@@ -310,7 +364,7 @@ namespace PplLauncher
                 + " arm64OrX86Skipped=" + plan.Arm64OrX86SkippedCount
                 + " arm64OrX86Included=" + plan.Arm64OrX86IncludedCount);
             sb.AppendLine("  nativesSubdirs=java,jna,lwjgl,netty allExistAndPassed=" + hasAllFourNatives);
-            sb.AppendLine("  jvmJava25Args: enableNativeAccess=" + hasEnableNativeAccess + " addExports=" + hasAddExports);
+            sb.AppendLine("  jvmJava25Args: enableNativeAccess=" + hasEnableNativeAccess + " addExports=" + hasAddExports + " horizonRustAgent=" + hasHorizonAgent);
             sb.AppendLine("  log4jConfig=" + (string.IsNullOrEmpty(plan.Log4jConfigPath) ? "<none>" : plan.Log4jConfigPath));
             sb.AppendLine("  argsFilePath=" + plan.ArgsFilePath + " ascii=" + argsPathAscii + " noSecretToken=" + noTokenInArgsFile);
             sb.AppendLine("  argsForwardSlashesOnly=" + usesForwardSlashesOnly + " absGameDir=" + hasAbsGameDir + " x64ArchFilter=" + x64ArchAllowed);
@@ -338,6 +392,7 @@ namespace PplLauncher
             public string NativeLwjglDir = "";
             public string NativeNettyDir = "";
             public string Log4jConfigPath = "";
+            public string HorizonAgentJar = "";
             public string ArgsFilePath = "";
             public string ArgsFileContent = "";
         }
@@ -353,9 +408,20 @@ namespace PplLauncher
                     javaExe = redetected;
                 }
             }
-            if (!dryRun && !File.Exists(javaExe) && !string.Equals(javaExe, "javaw.exe", StringComparison.OrdinalIgnoreCase))
+            if (!dryRun && !File.Exists(javaExe))
             {
-                throw new FileNotFoundException(Lang.T("Java 25 не найдена: ", "Java 25 not found: ") + javaExe);
+                string resolvedFromPath = FindExecutableOnPath(javaExe);
+                if (!string.IsNullOrEmpty(resolvedFromPath))
+                {
+                    javaExe = resolvedFromPath;
+                }
+                else
+                {
+                    throw new FileNotFoundException(Lang.T(
+                        "Java 25 не найдена (" + javaExe + "). Установите Java 25 (Zulu/Temurin) или укажите путь в Настройках.",
+                        "Java 25 not found (" + javaExe + "). Install Java 25 (Zulu/Temurin) or set the path in Settings."
+                    ));
+                }
             }
 
             string inst = PackInstaller.InstanceDir;
@@ -364,13 +430,14 @@ namespace PplLauncher
                 throw new DirectoryNotFoundException(Lang.T("Сначала нажмите «Установить / Обновить сборку».", "Click 'Install / Update Pack' first."));
             }
 
+            string metaDir;
             string verDir;
             string verId;
-            ResolveVersionFolder(out verDir, out verId);
+            ResolveVersionFolder(out metaDir, out verDir, out verId);
 
-            string libsRoot = Path.Combine(ModrinthMetaDir, "libraries");
-            string nativesDir = Path.Combine(ModrinthMetaDir, "natives", verId);
-            string assetsDir = Path.Combine(ModrinthMetaDir, "assets");
+            string libsRoot = Path.Combine(metaDir, "libraries");
+            string nativesDir = Path.Combine(metaDir, "natives", verId);
+            string assetsDir = Path.Combine(metaDir, "assets");
             string verJsonPath = Path.Combine(verDir, verId + ".json");
             string verJsonText = File.ReadAllText(verJsonPath, Encoding.UTF8);
 
@@ -461,8 +528,8 @@ namespace PplLauncher
             {
                 string sample = string.Join(", ", missingLibNames.ToArray());
                 throw new FileNotFoundException(Lang.T(
-                    "Отсутствуют библиотеки Minecraft (" + missingLibs + "): " + sample + ". Переустановите версию в ModrinthApp.",
-                    "Missing Minecraft libraries (" + missingLibs + "): " + sample + ". Reinstall the version in ModrinthApp."
+                    "Отсутствуют библиотеки Minecraft (" + missingLibs + "): " + sample + ". Нажмите «Установить / Обновить» в Настройках.",
+                    "Missing Minecraft libraries (" + missingLibs + "): " + sample + ". Click 'Install / Update' in Settings."
                 ));
             }
 
@@ -477,11 +544,12 @@ namespace PplLauncher
             bool localMode = (cfg != null && cfg.LocalMode);
             string localUser = (cfg != null && !string.IsNullOrWhiteSpace(cfg.LocalUsername)) ? cfg.LocalUsername.Trim() : "PPLPlayer";
             string username = localMode ? localUser : ((account != null && !string.IsNullOrEmpty(account.Username)) ? account.Username : "Player");
-            string uuid = localMode ? "00000000-0000-3000-8000-000000000001" : ((account != null && !string.IsNullOrEmpty(account.Uuid)) ? account.Uuid : "00000000-0000-3000-8000-000000000001");
+            string offlineUuid = ComputeOfflineUuid(localUser);
+            string uuid = localMode ? offlineUuid : ((account != null && !string.IsNullOrEmpty(account.Uuid)) ? account.Uuid : offlineUuid);
             string token = localMode ? "0" : ((account != null && !string.IsNullOrEmpty(account.AccessToken)) ? account.AccessToken : "0");
             string userType = localMode ? "legacy" : "msa";
 
-            // Resolve log4j config file (prefer client-1.21.2.xml from version JSON or Modrinth meta/log_configs)
+            // Resolve log4j config file (prefer client-1.21.2.xml from version JSON or active meta/log_configs)
             string log4jFileName = "client-1.21.2.xml";
             if (verObj.ContainsKey("logging"))
             {
@@ -491,10 +559,10 @@ namespace PplLauncher
                 string id = JsonUtil.GetStr(logFile, "id", "");
                 if (!string.IsNullOrEmpty(id)) log4jFileName = id;
             }
-            string log4jPath = Path.Combine(ModrinthMetaDir, "log_configs", log4jFileName);
+            string log4jPath = Path.Combine(metaDir, "log_configs", log4jFileName);
             if (!File.Exists(log4jPath))
             {
-                string fallbackLog4j = Path.Combine(ModrinthMetaDir, "log_configs", "client-1.21.2.xml");
+                string fallbackLog4j = Path.Combine(metaDir, "log_configs", "client-1.21.2.xml");
                 log4jPath = File.Exists(fallbackLog4j) ? fallbackLog4j : "";
             }
 
@@ -505,13 +573,48 @@ namespace PplLauncher
             string safeNativeLwjgl = EnsureAnsiSafePath(nativeLwjgl);
             string safeNativeNetty = EnsureAnsiSafePath(nativeNetty);
 
+            // Resolve optimal multithreading worker pool & apply Vulkan/Sodium/ImmediatelyFast game config
+            NativeCore.HardwareInfo hw = NativeCore.GetHardwareInfo();
+            int workers = ResolveWorkerThreads(cfg, hw);
+            int concGc = Math.Max(1, Math.Min(4, workers / 2));
+            string backend = NormalizeGraphicsBackend(cfg != null ? cfg.GraphicsBackend : "vulkan");
+            if (!dryRun)
+            {
+                ApplyGraphicsAndMultithreadConfigs(inst, backend, workers);
+            }
+
             List<string> args = new List<string>();
             args.Add("-Xmx" + ramMb + "M");
             args.Add("-Xms1024M");
             args.Add("-XX:+UseG1GC");
+            args.Add("-XX:+UnlockExperimentalVMOptions");
+            args.Add("-XX:G1NewSizePercent=20");
+            args.Add("-XX:G1ReservePercent=20");
+            args.Add("-XX:MaxGCPauseMillis=25");
+            args.Add("-XX:G1HeapRegionSize=32M");
+            args.Add("-XX:ParallelGCThreads=" + workers);
+            args.Add("-XX:ConcGCThreads=" + concGc);
+            args.Add("-Djava.util.concurrent.ForkJoinPool.common.parallelism=" + workers);
             args.Add("-XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump");
             args.Add("-XX:StackShadowPages=32");
             args.Add("--enable-native-access=ALL-UNNAMED");
+            string horizonAgentJar = "";
+            if (NativeCore.IsAvailable)
+            {
+                string extractedJar = NativeCore.ExtractHorizonAgentJarPath();
+                string rustDllPath = NativeCore.LoadedPath;
+                if (!string.IsNullOrEmpty(extractedJar) && File.Exists(extractedJar)
+                    && !string.IsNullOrEmpty(rustDllPath) && File.Exists(rustDllPath))
+                {
+                    string safeAgent = EnsureAnsiSafePath(extractedJar);
+                    string safeDll = EnsureAnsiSafePath(rustDllPath);
+                    if (safeAgent.IndexOf('=') < 0 && CanRepresentInAnsi(safeAgent) && CanRepresentInAnsi(safeDll))
+                    {
+                        horizonAgentJar = safeAgent;
+                        args.Add(QuoteArg("-javaagent:" + ToSlash(safeAgent) + "=" + ToSlash(safeDll)));
+                    }
+                }
+            }
             args.Add("--add-exports");
             args.Add("java.base/jdk.internal.misc=ALL-UNNAMED");
             args.Add("-XX:+UnlockDiagnosticVMOptions");
@@ -529,7 +632,7 @@ namespace PplLauncher
             args.Add("-Dstdout.encoding=UTF-8");
             args.Add("-Dstderr.encoding=UTF-8");
             args.Add("-Dminecraft.launcher.brand=PPL-Launcher");
-            args.Add("-Dminecraft.launcher.version=1.0.0");
+            args.Add("-Dminecraft.launcher.version=1.0.3");
             args.Add("-cp");
             args.Add(QuoteArg(string.Join(";", cp.ToArray())));
             args.Add(mainClass);
@@ -583,65 +686,216 @@ namespace PplLauncher
             plan.NativeLwjglDir = nativeLwjgl;
             plan.NativeNettyDir = nativeNetty;
             plan.Log4jConfigPath = log4jPath;
+            plan.HorizonAgentJar = horizonAgentJar;
             plan.ArgsFilePath = ArgsFilePath;
             plan.ArgsFileContent = ab.ToString();
             return plan;
         }
 
-        private static void ResolveVersionFolder(out string verDir, out string verId)
+        public static string NormalizeGraphicsBackend(string raw)
         {
-            string versionsRoot = Path.Combine(ModrinthMetaDir, "versions");
-            if (!Directory.Exists(versionsRoot))
+            string s = (raw ?? "").Trim().ToLowerInvariant();
+            if (s == "opengl" || s == "default") return s;
+            return "vulkan";
+        }
+
+        public static int ResolveWorkerThreads(LauncherConfig cfg, NativeCore.HardwareInfo hw)
+        {
+            int manual = (cfg != null) ? cfg.WorkerThreads : 0;
+            if (manual >= 1 && manual <= 16) return manual;
+            int rec = (int)hw.RecommendedWorkers;
+            return Math.Max(1, Math.Min(12, rec > 0 ? rec : 2));
+        }
+
+        private static void ApplyGraphicsAndMultithreadConfigs(string instanceDir, string backend, int workers)
+        {
+            try
             {
-                throw new FileNotFoundException(Lang.T(
-                    "Метаданные Minecraft 26.3 Fabric не найдены в ModrinthApp/meta/versions.",
-                    "Minecraft 26.3 Fabric metadata not found in ModrinthApp/meta/versions."
-                ));
+                // 1. Patch Minecraft 26.3 options.txt via Rust atomic patcher (preferredGraphicsBackend:"vulkan" + async chunk writes)
+                string optionsPath = Path.Combine(instanceDir, "options.txt");
+                string patches = "preferredGraphicsBackend:\"" + backend + "\"\nsyncChunkWrites:false\n";
+                if (!NativeCore.PatchMcOptions(optionsPath, patches))
+                {
+                    PatchOptionsManagedFallback(optionsPath, backend);
+                }
+
+                // 2. Tune Sodium 0.9.4 async chunk builder worker threads & culling in config/sodium-options.json
+                string configDir = Path.Combine(instanceDir, "config");
+                Directory.CreateDirectory(configDir);
+                string sodiumPath = Path.Combine(configDir, "sodium-options.json");
+                IDictionary<string, object> sodiumObj = File.Exists(sodiumPath)
+                    ? JsonUtil.ParseDict(File.ReadAllText(sodiumPath, Encoding.UTF8))
+                    : null;
+                if (sodiumObj != null && sodiumObj.ContainsKey("performance"))
+                {
+                    IDictionary<string, object> perf = JsonUtil.AsDict(sodiumObj["performance"]);
+                    if (perf != null)
+                    {
+                        perf["chunk_builder_threads"] = Math.Max(1, Math.Min(8, workers));
+                        perf["chunk_build_defer_mode"] = "ALWAYS";
+                        perf["use_entity_culling"] = true;
+                        perf["use_block_face_culling"] = true;
+                        perf["use_fog_occlusion"] = true;
+                        perf["animate_only_visible_textures"] = true;
+                        WriteUtf8Atomically(sodiumPath, JsonUtil.Serialize(sodiumObj));
+                    }
+                }
+
+                // 3. Keep ImmediatelyFast HUD/font/map atlas batching & FBO optimization enabled
+                string ifPath = Path.Combine(configDir, "immediatelyfast.json");
+                IDictionary<string, object> ifObj = File.Exists(ifPath)
+                    ? JsonUtil.ParseDict(File.ReadAllText(ifPath, Encoding.UTF8))
+                    : null;
+                if (ifObj != null)
+                {
+                    ifObj["enhanced_batching"] = true;
+                    ifObj["font_atlas_resizing"] = true;
+                    ifObj["map_atlas_generation"] = true;
+                    ifObj["avoid_redundant_framebuffer_switching"] = true;
+                    ifObj["batch_animated_item_updates"] = true;
+                    ifObj["fast_gui_layer_lookup"] = true;
+                    WriteUtf8Atomically(ifPath, JsonUtil.Serialize(ifObj));
+                }
+            }
+            catch { }
+        }
+
+        private static void PatchOptionsManagedFallback(string optionsPath, string backend)
+        {
+            try
+            {
+                List<string> lines = File.Exists(optionsPath)
+                    ? new List<string>(File.ReadAllLines(optionsPath, Encoding.UTF8))
+                    : new List<string>();
+                bool setBackend = false;
+                bool setSync = false;
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    if (lines[i].StartsWith("preferredGraphicsBackend:", StringComparison.Ordinal))
+                    {
+                        lines[i] = "preferredGraphicsBackend:\"" + backend + "\"";
+                        setBackend = true;
+                    }
+                    else if (lines[i].StartsWith("syncChunkWrites:", StringComparison.Ordinal))
+                    {
+                        lines[i] = "syncChunkWrites:false";
+                        setSync = true;
+                    }
+                }
+                if (!setBackend) lines.Add("preferredGraphicsBackend:\"" + backend + "\"");
+                if (!setSync) lines.Add("syncChunkWrites:false");
+                WriteUtf8Atomically(optionsPath, string.Join("\n", lines.ToArray()) + "\n");
+            }
+            catch { }
+        }
+
+        private static void WriteUtf8Atomically(string path, string content)
+        {
+            string tmp = path + ".tmp." + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllText(tmp, content, new UTF8Encoding(false));
+                if (File.Exists(path))
+                {
+                    try { File.Replace(tmp, path, null, true); tmp = null; }
+                    catch { File.Copy(tmp, path, true); }
+                }
+                else
+                {
+                    File.Move(tmp, path);
+                    tmp = null;
+                }
+            }
+            catch { }
+            finally
+            {
+                if (!string.IsNullOrEmpty(tmp) && File.Exists(tmp))
+                {
+                    try { File.Delete(tmp); } catch { }
+                }
+            }
+        }
+
+        private static string ComputeOfflineUuid(string username)
+        {
+            return NativeCore.OfflineUuidV3(username);
+        }
+
+        private static void ResolveVersionFolder(out string metaDir, out string verDir, out string verId)
+        {
+            string preferredId = PackInstaller.ReadPackFabricVersionId(PackInstaller.FindMrpackPath());
+            if (string.IsNullOrEmpty(preferredId)) preferredId = "26.3-0.20.1";
+
+            string[] metaRoots = new string[]
+            {
+                ModrinthMetaDir,
+                RuntimeProvisioner.LauncherMetaDir
+            };
+
+            // 1. Prefer a meta root that already has the complete version (json + jar + libs + assets)
+            for (int m = 0; m < metaRoots.Length; m++)
+            {
+                string root = metaRoots[m];
+                if (RuntimeProvisioner.IsMetaCompleteForVersion(root, preferredId))
+                {
+                    metaDir = root;
+                    verDir = Path.Combine(root, "versions", preferredId);
+                    verId = preferredId;
+                    return;
+                }
             }
 
-            // 1. Prefer exact version matching modrinth.index.json dependencies (e.g. 26.3-0.20.1)
-            string preferredId = PackInstaller.ReadPackFabricVersionId(PackInstaller.FindMrpackPath());
-            if (!string.IsNullOrEmpty(preferredId))
+            // 2. Fallback: exact preferredId folder with json + jar in either meta root
+            for (int m = 0; m < metaRoots.Length; m++)
             {
-                string prefDir = Path.Combine(versionsRoot, preferredId);
+                string root = metaRoots[m];
+                string prefDir = Path.Combine(root, "versions", preferredId);
                 string prefJson = Path.Combine(prefDir, preferredId + ".json");
                 string prefJar = Path.Combine(prefDir, preferredId + ".jar");
                 if (File.Exists(prefJson) && File.Exists(prefJar))
                 {
+                    metaDir = root;
                     verDir = prefDir;
                     verId = preferredId;
                     return;
                 }
             }
 
-            // 2. Fallback: pick highest valid 26.3-* folder
-            List<string> candidates = new List<string>();
-            foreach (string d in Directory.GetDirectories(versionsRoot, "26.3-*"))
+            // 3. Fallback: pick highest valid 26.3-* folder across either meta root
+            for (int m = 0; m < metaRoots.Length; m++)
             {
-                string name = Path.GetFileName(d);
-                string json = Path.Combine(d, name + ".json");
-                string jar = Path.Combine(d, name + ".jar");
-                if (File.Exists(json) && File.Exists(jar))
+                string root = metaRoots[m];
+                string versionsRoot = Path.Combine(root, "versions");
+                if (!Directory.Exists(versionsRoot)) continue;
+
+                List<string> candidates = new List<string>();
+                foreach (string d in Directory.GetDirectories(versionsRoot, "26.3-*"))
                 {
-                    candidates.Add(d);
+                    string name = Path.GetFileName(d);
+                    string json = Path.Combine(d, name + ".json");
+                    string jar = Path.Combine(d, name + ".jar");
+                    if (File.Exists(json) && File.Exists(jar))
+                    {
+                        candidates.Add(d);
+                    }
+                }
+                if (candidates.Count > 0)
+                {
+                    candidates.Sort(delegate(string a, string b)
+                    {
+                        return CompareFabricVersionNames(Path.GetFileName(a), Path.GetFileName(b));
+                    });
+                    metaDir = root;
+                    verDir = candidates[candidates.Count - 1];
+                    verId = Path.GetFileName(verDir);
+                    return;
                 }
             }
 
-            if (candidates.Count == 0)
-            {
-                throw new FileNotFoundException(Lang.T(
-                    "Метаданные Minecraft 26.3 Fabric не найдены в ModrinthApp/meta/versions.",
-                    "Minecraft 26.3 Fabric metadata not found in ModrinthApp/meta/versions."
-                ));
-            }
-
-            candidates.Sort(delegate(string a, string b)
-            {
-                return CompareFabricVersionNames(Path.GetFileName(a), Path.GetFileName(b));
-            });
-
-            verDir = candidates[candidates.Count - 1];
-            verId = Path.GetFileName(verDir);
+            throw new FileNotFoundException(Lang.T(
+                "Файлы Minecraft 26.3 Fabric не установлены. Нажмите «Установить / Обновить» или «Играть» при подключённом интернете.",
+                "Minecraft 26.3 Fabric runtime is not installed yet. Click 'Install / Update' or 'Play' while online."
+            ));
         }
 
         private static int CompareFabricVersionNames(string a, string b)
@@ -669,7 +923,7 @@ namespace PplLauncher
             return (dash >= 0 && dash + 1 < versionFolderName.Length) ? versionFolderName.Substring(dash + 1) : versionFolderName;
         }
 
-        private static bool IsRuleAllowedWindowsX64(IDictionary<string, object> lib)
+        internal static bool IsRuleAllowedWindowsX64(IDictionary<string, object> lib)
         {
             if (lib == null || !lib.ContainsKey("rules")) return true;
             IList rules = JsonUtil.AsList(lib["rules"]);
@@ -718,7 +972,7 @@ namespace PplLauncher
             return allowed;
         }
 
-        private static bool IsDisallowedWindowsNativeArch(string s)
+        internal static bool IsDisallowedWindowsNativeArch(string s)
         {
             if (string.IsNullOrEmpty(s)) return false;
             if (s.IndexOf("natives-windows-arm64", StringComparison.OrdinalIgnoreCase) >= 0) return true;
@@ -739,7 +993,7 @@ namespace PplLauncher
             return false;
         }
 
-        private static string ResolveLibraryRelativePath(IDictionary<string, object> lib, string name)
+        internal static string ResolveLibraryRelativePath(IDictionary<string, object> lib, string name)
         {
             if (lib != null && lib.ContainsKey("downloads"))
             {
@@ -752,6 +1006,12 @@ namespace PplLauncher
                 }
             }
             return MavenToPath(name);
+        }
+
+        internal static string MavenToRelativeSlashPath(string coord)
+        {
+            string p = MavenToPath(coord);
+            return string.IsNullOrEmpty(p) ? null : p.Replace('\\', '/');
         }
 
         private static string MavenToPath(string coord)
@@ -844,6 +1104,25 @@ namespace PplLauncher
             if (value == null) return "\"\"";
             string clean = value.Replace("\r", "").Replace("\n", "").Replace("\0", "");
             return "\"" + clean.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        }
+
+        private static string FindExecutableOnPath(string exeName)
+        {
+            if (string.IsNullOrWhiteSpace(exeName)) return null;
+            try
+            {
+                string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                string[] parts = pathEnv.Split(';');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string dir = parts[i].Trim().Trim('"');
+                    if (string.IsNullOrEmpty(dir)) continue;
+                    string cand = Path.Combine(dir, exeName);
+                    if (File.Exists(cand)) return cand;
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static bool IsAsciiOnly(string s)

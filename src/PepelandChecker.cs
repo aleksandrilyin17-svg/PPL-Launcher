@@ -50,29 +50,56 @@ namespace PplLauncher
         private static ServerPingResult PingInternal(string host, int port, int timeoutMs)
         {
             ServerPingResult res = new ServerPingResult();
+
+            // 1. Fast native Rust SLP client (non-leaking connect timeout + true 0x01 Ping/Pong RTT)
+            if (NativeCore.IsAvailable)
+            {
+                string rustJson;
+                int rustPingMs;
+                int rustErr;
+                if (NativeCore.TrySlpPing(host, port, timeoutMs, -1, out rustJson, out rustPingMs, out rustErr))
+                {
+                    PopulatePingResultFromJson(res, rustJson, rustPingMs);
+                    return res;
+                }
+                if (rustErr == -2)
+                {
+                    res.Error = Lang.T("Не удалось разрешить адрес сервера", "Failed to resolve server host");
+                    return res;
+                }
+                if (rustErr == -3)
+                {
+                    res.Error = Lang.T("Таймаут подключения", "Connection timeout");
+                    return res;
+                }
+            }
+
+            // 2. Managed fallback (with clean ConnectAsync timeout + true Ping/Pong RTT)
             Stopwatch sw = new Stopwatch();
             try
             {
                 using (TcpClient client = new TcpClient())
                 {
+                    client.NoDelay = true;
                     client.ReceiveTimeout = timeoutMs;
                     client.SendTimeout = timeoutMs;
-                    IAsyncResult ar = client.BeginConnect(host, port, null, null);
-                    using (System.Threading.WaitHandle wh = ar.AsyncWaitHandle)
+                    Task connectTask = client.ConnectAsync(host, port);
+                    if (!connectTask.Wait(timeoutMs))
                     {
-                        if (!wh.WaitOne(timeoutMs))
-                        {
-                            res.Error = Lang.T("Таймаут подключения", "Connection timeout");
-                            return res;
-                        }
+                        res.Error = Lang.T("Таймаут подключения", "Connection timeout");
+                        return res;
                     }
-                    client.EndConnect(ar);
+                    if (!client.Connected)
+                    {
+                        res.Error = Lang.T("Сервер отклонил подключение", "Server refused connection");
+                        return res;
+                    }
                     NetworkStream ns = client.GetStream();
 
-                    // Handshake packet (id=0x00, proto=767, host, port, nextState=1)
+                    // Handshake packet (id=0x00, proto=-1 universal SLP, host, port, nextState=1)
                     MemoryStream hs = new MemoryStream();
                     WriteVarInt(hs, 0x00);
-                    WriteVarInt(hs, 767);
+                    WriteVarInt(hs, -1);
                     WriteString(hs, host);
                     hs.WriteByte((byte)((port >> 8) & 0xFF));
                     hs.WriteByte((byte)(port & 0xFF));
@@ -92,36 +119,49 @@ namespace PplLauncher
                     }
                     string json = ReadString(ns);
                     sw.Stop();
+                    int measuredMs = (int)sw.ElapsedMilliseconds;
 
-                    IDictionary<string, object> obj = JsonUtil.ParseDict(json);
-                    res.Online = true;
-                    res.PingMs = (int)sw.ElapsedMilliseconds;
-
-                    if (obj != null)
+                    // True SLP Ping/Pong RTT measurement (packet 0x01 + 8-byte payload)
+                    try
                     {
-                        if (obj.ContainsKey("players"))
+                        client.ReceiveTimeout = Math.Min(timeoutMs, 1500);
+                        byte[] pingPayload = new byte[9];
+                        pingPayload[0] = 0x01;
+                        long token = DateTime.UtcNow.Ticks;
+                        for (int i = 0; i < 8; i++)
                         {
-                            IDictionary<string, object> pl = JsonUtil.AsDict(obj["players"]);
-                            if (pl != null)
-                            {
-                                res.PlayersOnline = JsonUtil.GetInt(pl, "online", 0);
-                                res.PlayersMax = JsonUtil.GetInt(pl, "max", 0);
-                            }
+                            pingPayload[1 + i] = (byte)((token >> ((7 - i) * 8)) & 0xFF);
                         }
-                        if (obj.ContainsKey("version"))
+                        Stopwatch rttSw = Stopwatch.StartNew();
+                        SendPacket(ns, pingPayload);
+                        int rlen = ReadVarInt(ns);
+                        int rid = ReadVarInt(ns);
+                        if (rlen >= 9 && rid == 0x01)
                         {
-                            IDictionary<string, object> ver = JsonUtil.AsDict(obj["version"]);
-                            if (ver != null)
+                            byte[] pong = new byte[8];
+                            int off = 0;
+                            while (off < 8)
                             {
-                                res.VersionName = JsonUtil.GetStr(ver, "name", "");
+                                int n = ns.Read(pong, off, 8 - off);
+                                if (n <= 0) break;
+                                off += n;
                             }
-                        }
-                        if (obj.ContainsKey("description") && obj["description"] != null)
-                        {
-                            res.Motd = ExtractText(obj["description"]);
+                            if (off == 8)
+                            {
+                                rttSw.Stop();
+                                measuredMs = (int)rttSw.ElapsedMilliseconds;
+                            }
                         }
                     }
+                    catch { }
+
+                    PopulatePingResultFromJson(res, json, measuredMs);
                 }
+            }
+            catch (AggregateException aex)
+            {
+                res.Online = false;
+                res.Error = aex.InnerException != null ? aex.InnerException.Message : aex.Message;
             }
             catch (Exception ex)
             {
@@ -129,6 +169,38 @@ namespace PplLauncher
                 res.Error = ex.Message;
             }
             return res;
+        }
+
+        private static void PopulatePingResultFromJson(ServerPingResult res, string json, int pingMs)
+        {
+            IDictionary<string, object> obj = JsonUtil.ParseDict(json);
+            res.Online = true;
+            res.PingMs = pingMs;
+
+            if (obj != null)
+            {
+                if (obj.ContainsKey("players"))
+                {
+                    IDictionary<string, object> pl = JsonUtil.AsDict(obj["players"]);
+                    if (pl != null)
+                    {
+                        res.PlayersOnline = JsonUtil.GetInt(pl, "online", 0);
+                        res.PlayersMax = JsonUtil.GetInt(pl, "max", 0);
+                    }
+                }
+                if (obj.ContainsKey("version"))
+                {
+                    IDictionary<string, object> ver = JsonUtil.AsDict(obj["version"]);
+                    if (ver != null)
+                    {
+                        res.VersionName = JsonUtil.GetStr(ver, "name", "");
+                    }
+                }
+                if (obj.ContainsKey("description") && obj["description"] != null)
+                {
+                    res.Motd = ExtractText(obj["description"]);
+                }
+            }
         }
 
         public static Task<PassCheckResult> VerifyPassAsync(AuthAccount account, ServerPingResult ping)
@@ -188,20 +260,17 @@ namespace PplLauncher
             {
                 using (TcpClient client = new TcpClient())
                 {
+                    client.NoDelay = true;
                     client.ReceiveTimeout = 2500;
                     client.SendTimeout = 2500;
-                    IAsyncResult ar = client.BeginConnect(ServerHost, ServerPort, null, null);
-                    using (System.Threading.WaitHandle wh = ar.AsyncWaitHandle)
-                    {
-                        if (!wh.WaitOne(2500)) return null;
-                    }
-                    client.EndConnect(ar);
+                    Task connectTask = client.ConnectAsync(ServerHost, ServerPort);
+                    if (!connectTask.Wait(2500) || !client.Connected) return null;
                     NetworkStream ns = client.GetStream();
 
                     // Handshake nextState = 2 (login)
                     MemoryStream hs = new MemoryStream();
                     WriteVarInt(hs, 0x00);
-                    WriteVarInt(hs, 767);
+                    WriteVarInt(hs, 775);
                     WriteString(hs, ServerHost);
                     hs.WriteByte((byte)((ServerPort >> 8) & 0xFF));
                     hs.WriteByte((byte)(ServerPort & 0xFF));

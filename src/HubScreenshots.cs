@@ -28,6 +28,8 @@ namespace PplLauncher
             }
         }
 
+        private static readonly DateTime UnixEpochUtc = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
         public static List<ShotEntry> LoadShots()
         {
             List<ShotEntry> list = new List<ShotEntry>();
@@ -35,6 +37,31 @@ namespace PplLauncher
             {
                 string dir = ShotsDir;
                 if (!Directory.Exists(dir)) return list;
+
+                // Fast native Rust directory scan + newest-first sort
+                string rustTsv = NativeCore.ScanScreenshotsTsv(dir);
+                if (rustTsv != null)
+                {
+                    if (rustTsv.Length == 0) return list;
+                    string[] lines = rustTsv.Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        string[] cols = lines[i].Split('\t');
+                        if (cols.Length < 4) continue;
+                        long sizeVal;
+                        long mtimeMs;
+                        if (!long.TryParse(cols[2], out sizeVal)) sizeVal = 0;
+                        if (!long.TryParse(cols[3], out mtimeMs)) mtimeMs = 0;
+
+                        ShotEntry entry = new ShotEntry();
+                        entry.FileName = cols[0];
+                        entry.FullPath = cols[1];
+                        entry.SizeBytes = sizeVal;
+                        entry.Modified = mtimeMs > 0 ? UnixEpochUtc.AddMilliseconds(mtimeMs).ToLocalTime() : DateTime.MinValue;
+                        list.Add(entry);
+                    }
+                    return list;
+                }
 
                 string[] files = Directory.GetFiles(dir, "*.png");
                 for (int i = 0; i < files.Length; i++)

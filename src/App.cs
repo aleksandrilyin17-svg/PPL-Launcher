@@ -13,9 +13,10 @@ namespace PplLauncher
         [STAThread]
         public static int Main(string[] args)
         {
-            // Windows 10/11 TLS 1.2+1.3, connection pool & multi-core JIT optimization
+            // Windows 10/11 TLS 1.2+1.3, connection pool, multi-core JIT & native Rust core
             NetCompat.ConfigureNetwork();
             NetCompat.EnableMultiCoreJit();
+            NativeCore.EnsureLoaded();
 
             string previewPath = null;
             string setupPreviewPath = null;
@@ -194,9 +195,10 @@ namespace PplLauncher
                 string mrpack = PackInstaller.FindMrpackPath();
                 string packRes = PackInstaller.SelfTestParseMrpack(mrpack);
                 bool ok2 = packRes.StartsWith("PASS", StringComparison.Ordinal)
-                    && packRes.IndexOf("total=182", StringComparison.Ordinal) >= 0
+                    && packRes.IndexOf("total=183", StringComparison.Ordinal) >= 0
                     && packRes.IndexOf("serverOnlySkipped=4", StringComparison.Ordinal) >= 0
-                    && packRes.IndexOf("clientFiles=178", StringComparison.Ordinal) >= 0;
+                    && packRes.IndexOf("clientFiles=179", StringComparison.Ordinal) >= 0
+                    && packRes.IndexOf("overrideMods=4", StringComparison.Ordinal) >= 0;
                 if (!ok2) allPass = false;
 
                 report.AppendLine("[2] PackInstaller mrpack: " + (ok2 ? "PASS" : "FAIL"));
@@ -287,7 +289,22 @@ namespace PplLauncher
                 report.AppendLine("[6] HubSchematics catalog: FAIL (" + ex.Message + ")");
             }
 
-            report.AppendLine("OVERALL: " + (allPass ? "PASS (6/6)" : "FAIL"));
+            // 7. Native Rust Core (ppl_core.dll) FFI self-test
+            try
+            {
+                string rustRes = NativeCore.SelfTest();
+                bool ok7 = rustRes != null && rustRes.StartsWith("PASS", StringComparison.Ordinal);
+                if (!ok7) allPass = false;
+                report.AppendLine("[7] Rust Native Core: " + (ok7 ? "PASS" : "FAIL"));
+                report.AppendLine("    " + rustRes);
+            }
+            catch (Exception ex)
+            {
+                allPass = false;
+                report.AppendLine("[7] Rust Native Core: FAIL (" + ex.Message + ")");
+            }
+
+            report.AppendLine("OVERALL: " + (allPass ? "PASS (7/7)" : "FAIL"));
             string output = report.ToString();
 
             try
