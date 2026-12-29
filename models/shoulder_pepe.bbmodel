@@ -1,0 +1,1889 @@
+{
+    "meta":  {
+                 "format_version":  "4.10",
+                 "model_format":  "free",
+                 "box_uv":  false
+             },
+    "name":  "ppl_shoulder_pepe",
+    "model_identifier":  "ppl_theme:shoulder_pepe",
+    "visible_box":  [
+                        1,
+                        1,
+                        0
+                    ],
+    "variable_placeholders":  "",
+    "variable_placeholder_buttons":  [
+
+                                     ],
+    "timeline_setups":  [
+
+                        ],
+    "unhandled_root_fields":  {
+
+                              },
+    "resolution":  {
+                       "width":  64,
+                       "height":  64
+                   },
+    "elements":  [
+                     {
+                         "name":  "torso",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -2.3,
+                                      0.3,
+                                      -1.05
+                                  ],
+                         "to":  [
+                                    0.4,
+                                    2.4,
+                                    1.05
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.95,
+                                        1.35,
+                                        0
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                1,
+                                                                1,
+                                                                6,
+                                                                5
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               7,
+                                                               1,
+                                                               11,
+                                                               5
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                12,
+                                                                1,
+                                                                17,
+                                                                5
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               18,
+                                                               1,
+                                                               22,
+                                                               5
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             23,
+                                                             1,
+                                                             28,
+                                                             5
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               29,
+                                                               1,
+                                                               34,
+                                                               5
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "1b05d4c4-c120-42d8-be43-36c7c8e30f8b"
+                     },
+                     {
+                         "name":  "hoodie_pkt",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -1.85,
+                                      0.55,
+                                      -1.2
+                                  ],
+                         "to":  [
+                                    -0.05,
+                                    1.35,
+                                    -0.95
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.95,
+                                        0.95,
+                                        -1.075
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                35,
+                                                                1,
+                                                                39,
+                                                                3
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               40,
+                                                               1,
+                                                               42,
+                                                               3
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                43,
+                                                                1,
+                                                                47,
+                                                                3
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               48,
+                                                               1,
+                                                               50,
+                                                               3
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             51,
+                                                             1,
+                                                             55,
+                                                             3
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               56,
+                                                               1,
+                                                               60,
+                                                               3
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "83ff8264-d269-4fe5-8292-241188026835"
+                     },
+                     {
+                         "name":  "hood_back",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -2.25,
+                                      1.7,
+                                      0.75
+                                  ],
+                         "to":  [
+                                    0.35,
+                                    2.6,
+                                    1.55
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.95,
+                                        2.1,
+                                        1
+                                    ],
+                         "rotation":  [
+                                          14,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                1,
+                                                                6,
+                                                                6,
+                                                                8
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               7,
+                                                               6,
+                                                               9,
+                                                               8
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                10,
+                                                                6,
+                                                                15,
+                                                                8
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               16,
+                                                               6,
+                                                               18,
+                                                               8
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             19,
+                                                             6,
+                                                             24,
+                                                             8
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               25,
+                                                               6,
+                                                               30,
+                                                               8
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "c404ceeb-45e2-48c2-946e-0bc5031120ea"
+                     },
+                     {
+                         "name":  "scarf_collar",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -2.45,
+                                      2.25,
+                                      -1.2
+                                  ],
+                         "to":  [
+                                    0.55,
+                                    2.85,
+                                    1.2
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.95,
+                                        2.55,
+                                        0
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                31,
+                                                                6,
+                                                                37,
+                                                                8
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               38,
+                                                               6,
+                                                               43,
+                                                               8
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                44,
+                                                                6,
+                                                                50,
+                                                                8
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               51,
+                                                               6,
+                                                               56,
+                                                               8
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             57,
+                                                             6,
+                                                             63,
+                                                             11
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               1,
+                                                               12,
+                                                               7,
+                                                               17
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "34d4c69d-e99f-4620-bb60-a29a2b773faa"
+                     },
+                     {
+                         "name":  "scarf_tail",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -0.45,
+                                      0.5,
+                                      -1.45
+                                  ],
+                         "to":  [
+                                    0.3,
+                                    2.35,
+                                    -1.1
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.05,
+                                        2.3,
+                                        -1.2
+                                    ],
+                         "rotation":  [
+                                          -12,
+                                          0,
+                                          -8
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                8,
+                                                                12,
+                                                                10,
+                                                                16
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               11,
+                                                               12,
+                                                               13,
+                                                               16
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                14,
+                                                                12,
+                                                                16,
+                                                                16
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               17,
+                                                               12,
+                                                               19,
+                                                               16
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             20,
+                                                             12,
+                                                             22,
+                                                             14
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               23,
+                                                               12,
+                                                               25,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "09c0d56b-ecd9-4a0c-a7a5-3b63a68717c2"
+                     },
+                     {
+                         "name":  "leg_l",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -2.1,
+                                      -0.25,
+                                      -1.95
+                                  ],
+                         "to":  [
+                                    -1.2,
+                                    0.65,
+                                    -0.75
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -1.65,
+                                        0.2,
+                                        -1.35
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                26,
+                                                                12,
+                                                                28,
+                                                                14
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               29,
+                                                               12,
+                                                               31,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                32,
+                                                                12,
+                                                                34,
+                                                                14
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               35,
+                                                               12,
+                                                               37,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             38,
+                                                             12,
+                                                             40,
+                                                             14
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               41,
+                                                               12,
+                                                               43,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "1c3909a8-4262-48d3-b13c-da930d3ca643"
+                     },
+                     {
+                         "name":  "leg_r",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -0.7,
+                                      -0.25,
+                                      -1.95
+                                  ],
+                         "to":  [
+                                    0.2,
+                                    0.65,
+                                    -0.75
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.25,
+                                        0.2,
+                                        -1.35
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                26,
+                                                                12,
+                                                                28,
+                                                                14
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               29,
+                                                               12,
+                                                               31,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                32,
+                                                                12,
+                                                                34,
+                                                                14
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               35,
+                                                               12,
+                                                               37,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             38,
+                                                             12,
+                                                             40,
+                                                             14
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               41,
+                                                               12,
+                                                               43,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "094f54ed-4de5-4b89-a81c-e6f9872dd99d"
+                     },
+                     {
+                         "name":  "arm_l_slv",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -2.9,
+                                      1,
+                                      -0.55
+                                  ],
+                         "to":  [
+                                    -2.25,
+                                    2.25,
+                                    0.55
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -2.4,
+                                        2.15,
+                                        0
+                                    ],
+                         "rotation":  [
+                                          10,
+                                          0,
+                                          12
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                44,
+                                                                12,
+                                                                46,
+                                                                14
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               47,
+                                                               12,
+                                                               49,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                50,
+                                                                12,
+                                                                52,
+                                                                14
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               53,
+                                                               12,
+                                                               55,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             56,
+                                                             12,
+                                                             58,
+                                                             14
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               59,
+                                                               12,
+                                                               61,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "3a8c8032-1fc1-41d5-8eb0-c1f796532639"
+                     },
+                     {
+                         "name":  "arm_l_hand",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -2.9,
+                                      0.5,
+                                      -0.55
+                                  ],
+                         "to":  [
+                                    -2.3,
+                                    1.1,
+                                    0.45
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -2.4,
+                                        2.15,
+                                        0
+                                    ],
+                         "rotation":  [
+                                          10,
+                                          0,
+                                          12
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                1,
+                                                                18,
+                                                                3,
+                                                                20
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               4,
+                                                               18,
+                                                               6,
+                                                               20
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                7,
+                                                                18,
+                                                                9,
+                                                                20
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               10,
+                                                               18,
+                                                               12,
+                                                               20
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             13,
+                                                             18,
+                                                             15,
+                                                             20
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               16,
+                                                               18,
+                                                               18,
+                                                               20
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "49a1003f-50f0-4420-b305-3d5e5e682b1d"
+                     },
+                     {
+                         "name":  "arm_r_slv",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      0.35,
+                                      1,
+                                      -0.55
+                                  ],
+                         "to":  [
+                                    0.9,
+                                    2.25,
+                                    0.55
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        0.5,
+                                        2.15,
+                                        0
+                                    ],
+                         "rotation":  [
+                                          -8,
+                                          0,
+                                          -8
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                44,
+                                                                12,
+                                                                46,
+                                                                14
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               47,
+                                                               12,
+                                                               49,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                50,
+                                                                12,
+                                                                52,
+                                                                14
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               53,
+                                                               12,
+                                                               55,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             56,
+                                                             12,
+                                                             58,
+                                                             14
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               59,
+                                                               12,
+                                                               61,
+                                                               14
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "05ecaeb4-0869-43b8-a52e-0c5be60e6b14"
+                     },
+                     {
+                         "name":  "arm_r_hand",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      0.35,
+                                      0.5,
+                                      -0.55
+                                  ],
+                         "to":  [
+                                    0.9,
+                                    1.1,
+                                    0.45
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        0.5,
+                                        2.15,
+                                        0
+                                    ],
+                         "rotation":  [
+                                          -8,
+                                          0,
+                                          -8
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                1,
+                                                                18,
+                                                                3,
+                                                                20
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               4,
+                                                               18,
+                                                               6,
+                                                               20
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                7,
+                                                                18,
+                                                                9,
+                                                                20
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               10,
+                                                               18,
+                                                               12,
+                                                               20
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             13,
+                                                             18,
+                                                             15,
+                                                             20
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               16,
+                                                               18,
+                                                               18,
+                                                               20
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "6119e5ff-1180-4576-9399-ca98c75a3a48"
+                     },
+                     {
+                         "name":  "head_main",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -2.6,
+                                      2.75,
+                                      -1.45
+                                  ],
+                         "to":  [
+                                    0.7,
+                                    5.35,
+                                    1.45
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.95,
+                                        4.05,
+                                        0
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                19,
+                                                                18,
+                                                                27,
+                                                                24
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               28,
+                                                               18,
+                                                               35,
+                                                               24
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                36,
+                                                                18,
+                                                                44,
+                                                                24
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               45,
+                                                               18,
+                                                               52,
+                                                               24
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             53,
+                                                             18,
+                                                             61,
+                                                             25
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               1,
+                                                               26,
+                                                               9,
+                                                               33
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "126f3f30-2ac2-4579-9750-69f1c96dc693"
+                     },
+                     {
+                         "name":  "eye_bump_l",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -2.4,
+                                      5.05,
+                                      -1.4
+                                  ],
+                         "to":  [
+                                    -1.2,
+                                    5.85,
+                                    -0.1
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -1.8,
+                                        5.45,
+                                        -0.75
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                10,
+                                                                26,
+                                                                12,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               13,
+                                                               26,
+                                                               16,
+                                                               28
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                17,
+                                                                26,
+                                                                19,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               20,
+                                                               26,
+                                                               23,
+                                                               28
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             24,
+                                                             26,
+                                                             26,
+                                                             29
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               27,
+                                                               26,
+                                                               29,
+                                                               29
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "8a8e95e9-6282-4af6-9122-18013f1d524b"
+                     },
+                     {
+                         "name":  "eye_bump_r",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -0.7,
+                                      5.05,
+                                      -1.4
+                                  ],
+                         "to":  [
+                                    0.5,
+                                    5.85,
+                                    -0.1
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.1,
+                                        5.45,
+                                        -0.75
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                10,
+                                                                26,
+                                                                12,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               13,
+                                                               26,
+                                                               16,
+                                                               28
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                17,
+                                                                26,
+                                                                19,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               20,
+                                                               26,
+                                                               23,
+                                                               28
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             24,
+                                                             26,
+                                                             26,
+                                                             29
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               27,
+                                                               26,
+                                                               29,
+                                                               29
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "12220c45-228e-48d0-a3a7-64dbed5cf0c4"
+                     },
+                     {
+                         "name":  "mini_crown_band",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -1.95,
+                                      5.35,
+                                      -0.95
+                                  ],
+                         "to":  [
+                                    0.05,
+                                    5.95,
+                                    0.95
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.95,
+                                        5.65,
+                                        0
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                30,
+                                                                26,
+                                                                34,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               35,
+                                                               26,
+                                                               39,
+                                                               28
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                40,
+                                                                26,
+                                                                44,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               45,
+                                                               26,
+                                                               49,
+                                                               28
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             50,
+                                                             26,
+                                                             54,
+                                                             30
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               55,
+                                                               26,
+                                                               59,
+                                                               30
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "13cddc0d-15db-41e2-964e-5fc2f25a5440"
+                     },
+                     {
+                         "name":  "mini_prong_f",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -1.25,
+                                      5.9,
+                                      -1
+                                  ],
+                         "to":  [
+                                    -0.65,
+                                    6.5,
+                                    -0.55
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.95,
+                                        6.2,
+                                        -0.775
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                60,
+                                                                26,
+                                                                62,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               1,
+                                                               34,
+                                                               3,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                4,
+                                                                34,
+                                                                6,
+                                                                36
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               7,
+                                                               34,
+                                                               9,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             10,
+                                                             34,
+                                                             12,
+                                                             36
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               13,
+                                                               34,
+                                                               15,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "2beddcc3-b8b1-41a7-98e3-c74ef5c1de6f"
+                     },
+                     {
+                         "name":  "mini_prong_l",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -1.95,
+                                      5.9,
+                                      -0.85
+                                  ],
+                         "to":  [
+                                    -1.45,
+                                    6.4,
+                                    -0.35
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -1.7,
+                                        6.15,
+                                        -0.6
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                60,
+                                                                26,
+                                                                62,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               1,
+                                                               34,
+                                                               3,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                4,
+                                                                34,
+                                                                6,
+                                                                36
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               7,
+                                                               34,
+                                                               9,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             10,
+                                                             34,
+                                                             12,
+                                                             36
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               13,
+                                                               34,
+                                                               15,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "627beb8d-53da-4b84-a1b6-f4ebaf590125"
+                     },
+                     {
+                         "name":  "mini_prong_r",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  0,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -0.45,
+                                      5.9,
+                                      -0.85
+                                  ],
+                         "to":  [
+                                    0.05,
+                                    6.4,
+                                    -0.35
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.2,
+                                        6.15,
+                                        -0.6
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                60,
+                                                                26,
+                                                                62,
+                                                                28
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               1,
+                                                               34,
+                                                               3,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                4,
+                                                                34,
+                                                                6,
+                                                                36
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               7,
+                                                               34,
+                                                               9,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             10,
+                                                             34,
+                                                             12,
+                                                             36
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               13,
+                                                               34,
+                                                               15,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "3a6c8f03-88e1-4270-85d6-1e871992da14"
+                     },
+                     {
+                         "name":  "mini_crown_gem",
+                         "box_uv":  false,
+                         "rescale":  false,
+                         "locked":  false,
+                         "light_emission":  12,
+                         "render_order":  "default",
+                         "allow_mirror_modeling":  true,
+                         "from":  [
+                                      -1.2,
+                                      5.45,
+                                      -1.08
+                                  ],
+                         "to":  [
+                                    -0.7,
+                                    5.88,
+                                    -0.85
+                                ],
+                         "autouv":  0,
+                         "color":  0,
+                         "origin":  [
+                                        -0.95,
+                                        5.665,
+                                        -0.965
+                                    ],
+                         "rotation":  [
+                                          0,
+                                          0,
+                                          0
+                                      ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                16,
+                                                                34,
+                                                                18,
+                                                                36
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               19,
+                                                               34,
+                                                               21,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                22,
+                                                                34,
+                                                                24,
+                                                                36
+                                                            ],
+                                                     "texture":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               25,
+                                                               34,
+                                                               27,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             28,
+                                                             34,
+                                                             30,
+                                                             36
+                                                         ],
+                                                  "texture":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               31,
+                                                               34,
+                                                               33,
+                                                               36
+                                                           ],
+                                                    "texture":  0
+                                                }
+                                   },
+                         "type":  "cube",
+                         "uuid":  "e9661eef-8aef-43e3-93d9-7896ab520035"
+                     }
+                 ],
+    "outliner":  [
+                     {
+                         "name":  "pepe_body",
+                         "origin":  [
+                                        -0.95,
+                                        0.3,
+                                        0
+                                    ],
+                         "color":  2,
+                         "uuid":  "3e0c52e5-0cc0-4c00-92a7-2e050620323c",
+                         "export":  true,
+                         "mirror_uv":  false,
+                         "isOpen":  true,
+                         "locked":  false,
+                         "visibility":  true,
+                         "autouv":  0,
+                         "children":  [
+                                          {
+                                              "name":  "phys_scarf",
+                                              "origin":  [
+                                                             -0.05,
+                                                             2.3,
+                                                             -1.15
+                                                         ],
+                                              "color":  0,
+                                              "uuid":  "ca5664f0-6cf3-4c77-9273-2c992b710382",
+                                              "export":  true,
+                                              "mirror_uv":  false,
+                                              "isOpen":  true,
+                                              "locked":  false,
+                                              "visibility":  true,
+                                              "autouv":  0,
+                                              "children":  [
+                                                               "09c0d56b-ecd9-4a0c-a7a5-3b63a68717c2"
+                                                           ]
+                                          },
+                                          {
+                                              "name":  "phys_leg_l",
+                                              "origin":  [
+                                                             -1.65,
+                                                             0.5,
+                                                             -1.05
+                                                         ],
+                                              "color":  2,
+                                              "uuid":  "415976ac-56d9-4b89-b2c4-a411ed0434bc",
+                                              "export":  true,
+                                              "mirror_uv":  false,
+                                              "isOpen":  true,
+                                              "locked":  false,
+                                              "visibility":  true,
+                                              "autouv":  0,
+                                              "children":  [
+                                                               "1c3909a8-4262-48d3-b13c-da930d3ca643"
+                                                           ]
+                                          },
+                                          {
+                                              "name":  "phys_leg_r",
+                                              "origin":  [
+                                                             -0.25,
+                                                             0.5,
+                                                             -1.05
+                                                         ],
+                                              "color":  2,
+                                              "uuid":  "9e957ca1-4640-4464-9482-d772eb973cf9",
+                                              "export":  true,
+                                              "mirror_uv":  false,
+                                              "isOpen":  true,
+                                              "locked":  false,
+                                              "visibility":  true,
+                                              "autouv":  0,
+                                              "children":  [
+                                                               "094f54ed-4de5-4b89-a81c-e6f9872dd99d"
+                                                           ]
+                                          },
+                                          {
+                                              "name":  "phys_arm_l",
+                                              "origin":  [
+                                                             -2.4,
+                                                             2.15,
+                                                             0
+                                                         ],
+                                              "color":  3,
+                                              "uuid":  "69db9a26-3862-4dd4-a92b-3def7ff78ef1",
+                                              "export":  true,
+                                              "mirror_uv":  false,
+                                              "isOpen":  true,
+                                              "locked":  false,
+                                              "visibility":  true,
+                                              "autouv":  0,
+                                              "children":  [
+                                                               "3a8c8032-1fc1-41d5-8eb0-c1f796532639",
+                                                               "49a1003f-50f0-4420-b305-3d5e5e682b1d"
+                                                           ]
+                                          },
+                                          {
+                                              "name":  "phys_arm_r",
+                                              "origin":  [
+                                                             0.5,
+                                                             2.15,
+                                                             0
+                                                         ],
+                                              "color":  3,
+                                              "uuid":  "725dca6a-450c-47c9-ab36-081e9bcd5687",
+                                              "export":  true,
+                                              "mirror_uv":  false,
+                                              "isOpen":  true,
+                                              "locked":  false,
+                                              "visibility":  true,
+                                              "autouv":  0,
+                                              "children":  [
+                                                               "05ecaeb4-0869-43b8-a52e-0c5be60e6b14",
+                                                               "6119e5ff-1180-4576-9399-ca98c75a3a48"
+                                                           ]
+                                          },
+                                          {
+                                              "name":  "phys_head",
+                                              "origin":  [
+                                                             -0.95,
+                                                             2.75,
+                                                             0
+                                                         ],
+                                              "color":  2,
+                                              "uuid":  "15866d25-1be7-4bcf-ad8a-05f5b1d96942",
+                                              "export":  true,
+                                              "mirror_uv":  false,
+                                              "isOpen":  true,
+                                              "locked":  false,
+                                              "visibility":  true,
+                                              "autouv":  0,
+                                              "children":  [
+                                                               "126f3f30-2ac2-4579-9750-69f1c96dc693",
+                                                               "8a8e95e9-6282-4af6-9122-18013f1d524b",
+                                                               "12220c45-228e-48d0-a3a7-64dbed5cf0c4",
+                                                               "13cddc0d-15db-41e2-964e-5fc2f25a5440",
+                                                               "2beddcc3-b8b1-41a7-98e3-c74ef5c1de6f",
+                                                               "627beb8d-53da-4b84-a1b6-f4ebaf590125",
+                                                               "3a6c8f03-88e1-4270-85d6-1e871992da14",
+                                                               "e9661eef-8aef-43e3-93d9-7896ab520035"
+                                                           ]
+                                          },
+                                          "1b05d4c4-c120-42d8-be43-36c7c8e30f8b",
+                                          "83ff8264-d269-4fe5-8292-241188026835",
+                                          "c404ceeb-45e2-48c2-946e-0bc5031120ea",
+                                          "34d4c69d-e99f-4620-bb60-a29a2b773faa"
+                                      ]
+                     }
+                 ],
+    "textures":  [
+                     {
+                         "path":  "shoulder_pepe.png",
+                         "name":  "shoulder_pepe.png",
+                         "folder":  "cosmetics",
+                         "namespace":  "ppl_theme",
+                         "id":  "0",
+                         "particle":  false,
+                         "render_mode":  "default",
+                         "render_sides":  "auto",
+                         "frame_time":  1,
+                         "frame_order_type":  "loop",
+                         "frame_order":  "",
+                         "frame_interpolate":  false,
+                         "visible":  true,
+                         "mode":  "bitmap",
+                         "saved":  true,
+                         "uuid":  "ed4c5755-9848-499c-8fdb-fe2874e16fa6",
+                         "source":  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAALzSURBVHhe7Zc/a1RREMW3sZUIksKIWMU/oI1a2QnKCilTWIi9BCwsLOws9QNYioX4Baws8gHE1g+QykIsLISAhTeex/7C2cl9+97GPNds5sDhzT1z7t2Z2by7ZJT4g4u3X5Vrm9tTjLpitOiPXjQ9x892Duh+BjH+6PXY93k+7uczpbEHSjsANjpdjwfW9JqmGJKX7md4YcTRG/N4Yp59tf2r6w/3fQcQN/rmLo1D0eNQ2gaAn1j6wuAFURR6LJLYGb16SuM8J95I6YlFQd/ArG+q5nGdWDp/7v4q4BF97+crN0uNMfdm7XLDefaIcc/Xe/en8so1iMVRYC2e5VEuUjoXkFM6hajQWBgazdOMr/GT8zV0vXUAyw41Dk/kANSsD4FBTNLLD//WnZN0YupicSrn09ITPXpqfvc8eHmriIeJ72xdKqJiv1w99su1j2cKKpLCaYbCdz+Ni+i+qLNPsXu2zpwvouK2hvR0nbjN703oWWvO9V4DoAHoA0DrGx9L0HCkct5c1IldP5agAeh/uomTAL9w5o39gpJ2Y/NCQzy+xtPGrrw4zxlP348bErtnCp6IDblOPMv/c/dXWTl7rsnrQ32Np41debHPGTReI55BoMO94bjG08auvNj3jFrzIp5B4IXU2OUZ4ozYPJ5BoMO3N65WyQdTRI1d+fhq1hjzPgCGIM8g4D5oY5fnqM7wAdQoz1JDTTKQ2DxDSjiYVhvlYYIe+zr6PEfs55Ufb4tTGv9g9dFYo/kabefdehE5w32K90FhUAX7Wp5aU+TY43H0kmMPxcG/1XwoNNvmI94HhVEs9IIPCz/j+sZaEZvEEYNv2Rv05j88WW3/3FrzRzWAf4Vas3rC53dPzx4A9MbhxLa8iA1HTmzLC72XapQn8ZDvbOJ/gm5OfhvbYn5iFOuiUU7x99+lPPr25dDxyscXTbxQ+E9Hn1hPblo1cOr1496xmq/piUQikUgkEolEIpFIJBKJRCKRSCQSiUQiMRxGoz1OBT5YYDQuuQAAAABJRU5ErkJggg=="
+                     }
+                 ]
+}

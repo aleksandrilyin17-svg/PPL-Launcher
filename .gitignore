@@ -1,0 +1,24 @@
+# Compiled launcher binaries (published in GitHub Releases)
+PPL-Launcher.exe
+PPL-Launcher*.exe
+*.exe
+
+# Large pack archive (>100 MB GitHub git limit; published in GitHub Releases)
+pack/*.mrpack
+
+# Unused local audio assets
+assets/potop.wav
+assets/potop.mp4
+assets/potop_cover.png
+
+# User instance, runtime data, tokens, and caches
+instance/
+skins/
+logs/
+*.log
+auth.dat
+settings.json
+bootstrap.json
+ppl_launch.args
+*.tmp
+*.tmp.*
