@@ -19,7 +19,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub const APP_VERSION: &str = "1.3.0";
+pub const APP_VERSION: &str = "1.3.5";
 pub const GITHUB_OWNER: &str = "aleksandrilyin17-svg";
 pub const GITHUB_REPO: &str = "PPL-Launcher";
 pub const AUTO_CHECK_INTERVAL_SECS: i64 = 1800;

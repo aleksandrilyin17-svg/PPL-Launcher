@@ -1094,15 +1094,16 @@ impl Avatar3DRenderer {
     ) {
         self.sync_textures(device, queue, scene);
 
-        // Camera framing identical to PplAvatar3D.cs UpdateCameraFraming()
+        // Camera framing matched 1:1 with original `01_play.png` & `02_wardrobe.png`
+        // (comfortable breathing room above head/hat and below pedestal above PLAY button)
         let aspect = (target.width as f32 / target.height.max(1) as f32).clamp(0.45, 4.2);
-        let half_w = if scene.has_wings { 20.2f32 } else { 14.6f32 };
-        let half_h = if scene.show_rotate_hint { 25.2f32 } else { 22.8f32 };
-        let target_y = if scene.show_rotate_hint { 16.0f32 } else { 16.6f32 };
+        let half_w = if scene.has_wings { 24.0f32 } else { 17.5f32 };
+        let half_h = if scene.show_rotate_hint { 27.6f32 } else { 26.8f32 };
+        let target_y = if scene.show_rotate_hint { 15.6f32 } else { 16.0f32 };
         let tan_half_x = (34.0f32 * 0.5 * PI / 180.0).tan();
         let tan_half_y = tan_half_x / aspect;
-        let dist = (half_w / tan_half_x).max(half_h / tan_half_y).max(52.0);
-        let cam_y = target_y + 2.2;
+        let dist = (half_w / tan_half_x).max(half_h / tan_half_y).max(66.0);
+        let cam_y = target_y + 2.4;
 
         let view = Mat4::look_at_rh([0.0, cam_y, -dist], [0.0, target_y, 0.0], [0.0, 1.0, 0.0]);
         let proj = Mat4::perspective_rh_fovx(34.0, aspect, 1.0, 300.0);

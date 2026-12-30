@@ -628,7 +628,7 @@ pub fn prepare_launch(
     args.push("-Dstdout.encoding=UTF-8".into());
     args.push("-Dstderr.encoding=UTF-8".into());
     args.push("-Dminecraft.launcher.brand=PPL-Launcher".into());
-    args.push("-Dminecraft.launcher.version=1.3.0".into());
+    args.push(format!("-Dminecraft.launcher.version={}", crate::updater::APP_VERSION));
     args.push("-cp".into());
     args.push(quote_arg(&cp.join(";")));
     args.push(main_class.clone());

@@ -55,7 +55,7 @@ fn main() {
     }
 
     // 3. Version Info (RT_VERSION, ID=1)
-    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.3.0".into());
+    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.3.5".into());
     rsrc.add_id(16, 1, 0x0409, build_vs_version_info(&pkg_ver));
 
     // 4. RCDATA: Logo PNG

@@ -245,7 +245,7 @@ pub fn parse_url(url: &str) -> Result<ParsedUrl, String> {
 }
 
 fn open_session(timeout_ms: u32, allow_decompression: bool) -> Result<HandleGuard, String> {
-    let ua = to_wide_null("PPL-Launcher/1.3.0");
+    let ua = to_wide_null(concat!("PPL-Launcher/", env!("CARGO_PKG_VERSION")));
     let mut h = unsafe {
         WinHttpOpen(
             ua.as_ptr(),

@@ -104,18 +104,24 @@ pub fn verify_pass(account: Option<&AuthAccount>, ping: Option<&ServerPingResult
             .into(),
         };
     }
+    let fresh_ping;
     let p = match ping {
         Some(x) if x.online => x,
         _ => {
-            return PassCheckResult {
-                state: PassState::ServerOffline,
-                title: lang::t("Сервер недоступен", "Server unreachable").into(),
-                detail: lang::t(
-                    "Не удалось пингануть ru.play.pepeland.net.",
-                    "Could not reach ru.play.pepeland.net.",
-                )
-                .into(),
-            };
+            fresh_ping = ping_server();
+            if fresh_ping.online {
+                &fresh_ping
+            } else {
+                return PassCheckResult {
+                    state: PassState::ServerOffline,
+                    title: lang::t("Сервер недоступен", "Server unreachable").into(),
+                    detail: lang::t(
+                        "Не удалось пингануть ru.play.pepeland.net.",
+                        "Could not reach ru.play.pepeland.net.",
+                    )
+                    .into(),
+                };
+            }
         }
     };
 

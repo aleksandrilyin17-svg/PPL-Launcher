@@ -237,7 +237,7 @@ impl SetupUi {
 
                 // Body content
                 let body_rect = Rect::from_min_max(
-                    egui::Pos2::new(full_rect.left() + 24.0, title_rect.bottom() + 14.0),
+                    egui::Pos2::new(full_rect.left() + 24.0, title_rect.bottom() + 10.0),
                     egui::Pos2::new(full_rect.right() - 24.0, full_rect.bottom() - 18.0),
                 );
                 ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body_rect), |ui| {
@@ -266,24 +266,24 @@ impl SetupUi {
                         )
                     };
 
-                    ui.label(RichText::new(main_title).color(C_TEXT).font(bold_font(21.0)));
-                    ui.add_space(3.0);
-                    ui.label(RichText::new(subtitle).color(C_MUTED).size(12.6));
-                    ui.add_space(12.0);
+                    ui.label(RichText::new(main_title).color(C_TEXT).font(bold_font(20.0)));
+                    ui.add_space(2.0);
+                    ui.label(RichText::new(subtitle).color(C_MUTED).size(11.6));
+                    ui.add_space(10.0);
 
                     // Card 1: Folder Picker
                     let card_inner_w = body_rect.width() - 28.0;
-                    card_frame(Margin::same(14)).show(ui, |ui| {
+                    card_frame(Margin::symmetric(14, 11)).show(ui, |ui| {
                         ui.set_width(card_inner_w);
                         ui.label(
                             RichText::new(lang::t("ПАПКА НАСТРОЕК И ДАННЫХ", "SETTINGS & DATA FOLDER"))
                                 .color(C_MINT_BRIGHT)
                                 .font(bold_font(11.0)),
                         );
-                        ui.add_space(8.0);
+                        ui.add_space(6.0);
 
                         ui.horizontal(|ui| {
-                            let input_w = (card_inner_w - 118.0).max(200.0);
+                            let input_w = (card_inner_w - 138.0).max(200.0);
                             let resp = ui.add_enabled(
                                 !self.installing,
                                 egui::TextEdit::singleline(&mut self.target_dir)
@@ -321,7 +321,7 @@ impl SetupUi {
                             }
                         });
 
-                        ui.add_space(10.0);
+                        ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             if action_button(
                                 ui,
@@ -371,10 +371,10 @@ impl SetupUi {
                         }
                     });
 
-                    ui.add_space(10.0);
+                    ui.add_space(8.0);
 
                     // Card 2: Standalone Guarantee
-                    emerald_card_frame(Margin::same(14)).show(ui, |ui| {
+                    emerald_card_frame(Margin::symmetric(14, 11)).show(ui, |ui| {
                         ui.set_width(card_inner_w);
                         ui.label(
                             RichText::new(lang::t(
@@ -382,15 +382,15 @@ impl SetupUi {
                                 "✓ PPL-Launcher.exe works completely standalone — you can keep it right on your Desktop with no side folder.",
                             ))
                             .color(C_MINT)
-                            .font(bold_font(12.4)),
+                            .font(bold_font(12.2)),
                         );
-                        ui.add_space(7.0);
+                        ui.add_space(5.0);
                         ui.label(
                             RichText::new(lang::t("ЧТО БУДЕТ В ВЫБРАННОЙ ПАПКЕ:", "WHAT WILL BE STORED THERE:"))
                                 .color(C_MUTED)
-                                .font(bold_font(10.8)),
+                                .font(bold_font(10.6)),
                         );
-                        ui.add_space(5.0);
+                        ui.add_space(4.0);
                         for line in [
                             lang::t(
                                 "• settings.json, auth.dat, skins\\ — настройки, аккаунты и кеш скинов",
@@ -409,8 +409,23 @@ impl SetupUi {
                         }
                     });
 
-                    // Footer pinned to bottom
-                    ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+                    // Footer pinned cleanly to bottom (`body_rect.bottom()` = 18px above window edge)
+                    let footer_h = 80.0_f32;
+                    let footer_rect = Rect::from_min_max(
+                        egui::Pos2::new(body_rect.left(), (body_rect.bottom() - footer_h).max(ui.cursor().top() + 8.0)),
+                        body_rect.max,
+                    );
+                    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(footer_rect), |ui| {
+                        theme::progress_bar(ui, self.progress_pct as f32, 7.0);
+                        ui.add_space(5.0);
+                        let p_txt = if self.progress_text.is_empty() {
+                            " ".to_string()
+                        } else {
+                            self.progress_text.clone()
+                        };
+                        ui.label(RichText::new(p_txt).color(C_MUTED).size(12.0));
+                        ui.add_space(10.0);
+
                         ui.horizontal(|ui| {
                             let cancel_lbl = if self.reconfigure {
                                 lang::t("Отмена", "Cancel")
@@ -462,17 +477,6 @@ impl SetupUi {
                                 });
                             });
                         });
-
-                        ui.add_space(10.0);
-                        let p_txt = if self.progress_text.is_empty() {
-                            " ".to_string()
-                        } else {
-                            self.progress_text.clone()
-                        };
-                        ui.label(RichText::new(p_txt).color(C_MUTED).size(12.0));
-                        ui.add_space(4.0);
-                        ui.set_max_width(body_rect.width());
-                        theme::progress_bar(ui, self.progress_pct as f32, 7.0);
                     });
                 });
             });

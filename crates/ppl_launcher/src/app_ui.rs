@@ -1,10 +1,12 @@
 //! Main Application Controller (`PplApp`):
-//! - Custom frameless chrome (`pepe_mark_64.png`, 6 centered tabs with emerald underline,
-//!   auto-update pill, live online chip, RU/EN toggle, window `-` `□` `×` buttons)
-//! - Play Stage 1:1 with `docs/screenshots/01_play.png` (3 columns: Hero + Holiday card |
-//!   Live GPU 3D Avatar + PLAY/STOP CTA | Multi-Account & Pass card with 2D mini-heads & Device Code banner)
-//! - Integrates Wardrobe, Screenshots, Schematics, Advent, Settings, Setup modal, Update modal,
-//!   New Year Fireworks, Discord Rich Presence, and async background worker tasks.
+//! 1:1 original PPL Launcher layout & symmetry:
+//! - 3-column symmetric `60px` Navbar (`28px` margins | strictly centered 6 tabs with emerald bar |
+//!   emerald `● 159 онлайн` pill, `RU`, `30×30` rounded `—`/`□`/`×` controls)
+//! - Single outer rounded `18px` Play `stageCard` (`28px` sides, `20px` top, `22px` bottom) with
+//!   3 balanced columns: Left (`PPL Client • 26.3` + compact `2026` New Year card + subtle hint) |
+//!   Center (comfortably framed 3D GPU avatar + wide glowing emerald `ИГРАТЬ` CTA) |
+//!   Right (compact vertically-centered `АККАУНТ И ПРОХОДКА` card with zero nick duplication,
+//!   synced pass check, and clean compact multi-account support)
 
 use crate::avatar3d::Avatar3DScene;
 use crate::fireworks_ui::FireworksUi;
@@ -246,13 +248,10 @@ impl PplApp {
         };
 
         app.push_log(format!(
-            "[PPL] Rust Native Launcher v{} ready | CPU={} RAM={}MB | GPU={} Vk {}.{}",
-            updater::APP_VERSION,
-            app.hw.logical_cores,
-            app.hw.total_ram_mb,
-            if app.vk.available != 0 { app.vk.name_str() } else { "OpenGL".into() },
-            app.vk.api_major,
-            app.vk.api_minor
+            "[PPL] Ready. Pack: {}",
+            mrpack
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "embedded".into())
         ));
 
         if let Some(msg) = initial_banner {
@@ -263,12 +262,10 @@ impl PplApp {
         app.sync_fireworks_state();
 
         if !preview_mode {
+            // Ping first; once PingDone arrives online, pass check runs automatically with that ping!
             app.trigger_server_ping();
             if app.cfg.auto_check_updates {
                 app.trigger_update_check(false);
-            }
-            if app.active_account().is_some() {
-                app.trigger_pass_check();
             }
         }
 
@@ -280,9 +277,9 @@ impl PplApp {
         self.active_tab = tab;
         self.server_ping = Some(ServerPingResult {
             online: true,
-            players_online: 142,
+            players_online: 159,
             players_max: 500,
-            ping_ms: 28,
+            ping_ms: 48,
             version_name: "PepeLand 26.3".into(),
             motd: "PepeLand".into(),
             error: String::new(),
@@ -291,13 +288,23 @@ impl PplApp {
         match state.trim().to_ascii_lowercase().as_str() {
             "multiaccount" | "multi" => {
                 self.cfg.local_mode = false;
+                let primary_name = self
+                    .active_account()
+                    .map(|a| a.username.clone())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| "MineFines1832".into());
+                let primary_uuid = self
+                    .active_account()
+                    .map(|a| a.uuid.clone())
+                    .filter(|u| !u.is_empty())
+                    .unwrap_or_else(|| "cc5d7ce7e23249bd92f8ab114f5d24cf".into());
                 self.account_store = AuthAccountStore {
                     schema_version: 2,
-                    active_uuid: "cc5d7ce7e23249bd92f8ab114f5d24cf".into(),
+                    active_uuid: primary_uuid.clone(),
                     accounts: vec![
                         AuthAccount {
-                            username: "PWGood".into(),
-                            uuid: "cc5d7ce7e23249bd92f8ab114f5d24cf".into(),
+                            username: primary_name,
+                            uuid: primary_uuid,
                             has_java_license: true,
                             ..Default::default()
                         },
@@ -307,19 +314,9 @@ impl PplApp {
                             has_java_license: true,
                             ..Default::default()
                         },
-                        AuthAccount {
-                            username: "AltCraft".into(),
-                            uuid: "ffeeddccbbaa00998877665544332211".into(),
-                            has_java_license: false,
-                            ..Default::default()
-                        },
                     ],
                 };
-                self.pass_result = Some(PassCheckResult {
-                    state: PassState::LicenseVerifiedCheckCabinet,
-                    title: lang::t("Лицензия подтверждена", "Java license verified").into(),
-                    detail: lang::t("Проходка проверяется на pepeland.net", "Pass verified via pepeland.net").into(),
-                });
+                self.pass_result = None;
             }
             "devicecode" | "oauth" => {
                 self.cfg.local_mode = false;
@@ -339,7 +336,7 @@ impl PplApp {
             }
             "ny2027" | "fireworks" => {
                 holiday::try_parse_and_set_simulated_date("2027-01-01 00:00:05");
-                self.fireworks.prewarm(1120.0, 628.0);
+                self.fireworks.prewarm(1064.0, 578.0);
                 self.pending_update = Some(updater::create_preview_manifest());
             }
             _ => {
@@ -348,18 +345,14 @@ impl PplApp {
                         schema_version: 2,
                         active_uuid: "cc5d7ce7e23249bd92f8ab114f5d24cf".into(),
                         accounts: vec![AuthAccount {
-                            username: "PWGood".into(),
+                            username: "MineFines1832".into(),
                             uuid: "cc5d7ce7e23249bd92f8ab114f5d24cf".into(),
                             has_java_license: true,
                             ..Default::default()
                         }],
                     };
-                    self.pass_result = Some(PassCheckResult {
-                        state: PassState::LicenseVerifiedCheckCabinet,
-                        title: lang::t("Лицензия подтверждена", "Java license verified").into(),
-                        detail: lang::t("Готово к входу на ru.play.pepeland.net", "Ready for ru.play.pepeland.net").into(),
-                    });
                 }
+                self.pass_result = None;
             }
         }
 
@@ -498,12 +491,20 @@ impl PplApp {
         }
         self.pass_checking = true;
         let acc = self.active_account().cloned();
-        let ping = self.server_ping.clone();
+        let existing_ping = self.server_ping.clone().filter(|p| p.online);
         let tx = self.tx.clone();
         thread::Builder::new()
             .name("PPL-PassCheck".into())
             .spawn(move || {
-                let res = pepeland::verify_pass(acc.as_ref(), ping.as_ref());
+                let live_ping = match existing_ping {
+                    Some(p) => p,
+                    None => {
+                        let p = pepeland::ping_server();
+                        let _ = tx.send(AppEvent::PingDone(p.clone()));
+                        p
+                    }
+                };
+                let res = pepeland::verify_pass(acc.as_ref(), Some(&live_ping));
                 let _ = tx.send(AppEvent::PassDone(res));
             })
             .ok();
@@ -599,7 +600,6 @@ impl PplApp {
         thread::Builder::new()
             .name("PPL-Launch".into())
             .spawn(move || {
-                // 1. Refresh expired Microsoft token if needed
                 if let Some(ref a) = acc {
                     if auth::is_expired(a) && !a.refresh_token.is_empty() {
                         let _ = tx.send(AppEvent::LaunchProgress(
@@ -623,7 +623,6 @@ impl PplApp {
                     }
                 }
 
-                // 2. Install/verify modpack if incomplete
                 if let Some(mrpack) = pack::find_mrpack_path() {
                     if !pack::is_instance_complete(&mrpack) {
                         let tx_p = tx.clone();
@@ -642,7 +641,6 @@ impl PplApp {
                     }
                 }
 
-                // 3. Provision Java 25 + Minecraft 26.3 + Fabric runtime if missing
                 if runtime::needs_runtime_provision(&cfg) {
                     let tx_p = tx.clone();
                     let tx_l = tx.clone();
@@ -660,7 +658,6 @@ impl PplApp {
                     }
                 }
 
-                // 4. Launch Minecraft 26.3 Fabric with Horizon Rust FFM agent & Vulkan backend
                 let _ = tx.send(AppEvent::LaunchProgress(
                     95,
                     lang::t("Запуск Minecraft 26.3...", "Starting Minecraft 26.3...").into(),
@@ -747,7 +744,6 @@ impl PplApp {
             }
         }
 
-        // Poll Update Modal if open
         let mut update_action = UpdateAction::None;
         if let Some(modal) = &mut self.update_modal {
             modal.game_running = self.game_running;
@@ -755,10 +751,10 @@ impl PplApp {
         }
         self.handle_update_action(update_action);
 
-        // Drain async worker channel
         while let Ok(ev) = self.rx.try_recv() {
             match ev {
                 AppEvent::PingDone(res) => {
+                    let was_online = res.online;
                     if res.online {
                         self.push_log(format!(
                             "[Ping] Pepeland online: {} ({} ms)",
@@ -767,6 +763,17 @@ impl PplApp {
                     }
                     self.server_ping = Some(res);
                     self.sync_discord();
+                    // Sync pass status if server is now online and previous pass check was missing/offline
+                    if was_online && !self.cfg.local_mode && self.active_account().is_some() {
+                        let need_sync = match &self.pass_result {
+                            None => false, // keep clean default card until user clicks Check, OR clear stale offline error
+                            Some(pr) => matches!(pr.state, PassState::ServerOffline | PassState::Unknown),
+                        };
+                        if need_sync {
+                            self.pass_result = None;
+                            self.trigger_pass_check();
+                        }
+                    }
                 }
                 AppEvent::PassDone(res) => {
                     self.pass_checking = false;
@@ -797,9 +804,9 @@ impl PplApp {
                     self.cfg.last_account_name = nick.clone();
                     self.cfg.local_mode = false;
                     self.cfg.save();
+                    self.pass_result = None;
                     self.mini_heads.clear();
                     self.sync_avatar_skin();
-                    self.trigger_pass_check();
                     self.show_toast(if lang::is_ru() {
                         format!("Выполнен вход как {}", nick)
                     } else {
@@ -888,7 +895,7 @@ impl PplApp {
                         } else {
                             self.pending_update = None;
                             self.update_status_text = if lang::is_ru() {
-                                format!("Установлена актуальная v{}", updater::APP_VERSION)
+                                format!("Актуальна v{}", updater::APP_VERSION)
                             } else {
                                 format!("Up to date (v{})", updater::APP_VERSION)
                             };
@@ -976,7 +983,6 @@ impl PplApp {
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
                 let full_rect = ui.max_rect();
-                // Outer Dark Emerald Frosted-Glass Window Background
                 paint_vertical_gradient(
                     ui.painter(),
                     full_rect,
@@ -986,8 +992,8 @@ impl PplApp {
                     Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(46, 86, 76, 175)),
                 );
 
-                // 1. Custom Top Navigation Bar (52px)
-                let nav_rect = Rect::from_min_size(full_rect.min, Vec2::new(full_rect.width(), 52.0));
+                // 1. Strict 3-Column Symmetric Top Navbar (60px tall, 28px side margins)
+                let nav_rect = Rect::from_min_size(full_rect.min, Vec2::new(full_rect.width(), 60.0));
                 self.draw_top_navbar(ui, nav_rect);
 
                 // 2. Main Tab Body
@@ -1036,7 +1042,6 @@ impl PplApp {
                 // 4. Modal Update Dialog Overlay
                 if self.update_modal.is_some() {
                     ui.painter().rect_filled(full_rect, CornerRadius::same(12), Color32::from_rgba_unmultiplied(4, 8, 10, 185));
-                    // Swallow clicks behind modal
                     let _ = ui.interact(full_rect, ui.id().with("upd_backdrop"), Sense::click());
                     let m_rect = Rect::from_center_size(full_rect.center(), Vec2::new(620.0, 548.0));
                     let logo_ref = self.logo_tex.clone();
@@ -1081,6 +1086,10 @@ impl PplApp {
         }
     }
 
+    // ========================================================================
+    // 1:1 Original 3-Column Symmetric Navbar (`60px` tall, `28px` margins)
+    // ========================================================================
+
     fn draw_top_navbar(&mut self, ui: &mut egui::Ui, nav_rect: Rect) {
         let p = ui.painter();
         p.rect_filled(
@@ -1093,7 +1102,6 @@ impl PplApp {
             Stroke::new(1.0_f32, C_BORDER),
         );
 
-        // Background drag area (excluding interactive widgets)
         let drag_resp = ui.interact(nav_rect, ui.id().with("nav_drag"), Sense::click_and_drag());
         if drag_resp.drag_started() {
             self.win_req.drag = true;
@@ -1102,143 +1110,27 @@ impl PplApp {
             self.win_req.toggle_maximize = true;
         }
 
-        // Left: Brand Logo + PPL
-        let left_r = Rect::from_min_size(Pos2::new(nav_rect.left() + 14.0, nav_rect.top()), Vec2::new(120.0, 52.0));
+        // LEFT COLUMN (`x = 28px`): Brand Logo + PPL (+ optional compact Update pill so center tabs NEVER shift!)
+        let left_r = Rect::from_min_size(Pos2::new(nav_rect.left() + 28.0, nav_rect.top()), Vec2::new(230.0, 60.0));
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(left_r), |ui| {
             ui.horizontal_centered(|ui| {
                 if let Some(tex) = &self.logo_tex {
-                    ui.image(egui::load::SizedTexture::new(tex.id(), Vec2::splat(26.0)));
-                    ui.add_space(4.0);
-                }
-                ui.label(RichText::new("PPL").color(C_TEXT).font(bold_font(16.0)));
-            });
-        });
-
-        // Center: 6 Navigation Tabs with emerald active underline (leaves generous room on right for Update pill + Online chip)
-        let tabs = [
-            (ActiveTab::Play, lang::t("Играть", "Play")),
-            (ActiveTab::Wardrobe, lang::t("Гардероб", "Wardrobe")),
-            (ActiveTab::Screenshots, lang::t("Снимки", "Shots")),
-            (ActiveTab::Schematics, lang::t("Схемы", "Schematics")),
-            (ActiveTab::Advent, lang::t("Адвент", "Advent")),
-            (ActiveTab::Settings, lang::t("Настройки", "Settings")),
-        ];
-        let tabs_r = Rect::from_min_size(Pos2::new(nav_rect.left() + 124.0, nav_rect.top()), Vec2::new(500.0, 52.0));
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(tabs_r), |ui| {
-            ui.horizontal_centered(|ui| {
-                for (tab_id, label) in tabs {
-                    let is_act = self.active_tab == tab_id;
-                    let item_w = (label.chars().count() as f32 * 7.8 + 20.0).max(62.0);
-                    let (tr, resp) = ui.allocate_exact_size(Vec2::new(item_w, 48.0), Sense::click());
-                    let col = if is_act {
-                        C_MINT
-                    } else if resp.hovered() {
-                        C_TEXT
-                    } else {
-                        C_MUTED
-                    };
-                    ui.painter().text(
-                        tr.center(),
-                        egui::Align2::CENTER_CENTER,
-                        label,
-                        if is_act { bold_font(13.2) } else { egui::FontId::proportional(13.0) },
-                        col,
-                    );
-                    if is_act {
-                        let bar = Rect::from_min_max(
-                            Pos2::new(tr.left() + 8.0, nav_rect.bottom() - 3.0),
-                            Pos2::new(tr.right() - 8.0, nav_rect.bottom()),
-                        );
-                        ui.painter().rect_filled(bar, CornerRadius::same(2), C_EMERALD);
-                    }
-                    if resp.hovered() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                    }
-                    if resp.clicked() && self.active_tab != tab_id {
-                        self.active_tab = tab_id;
-                        if tab_id == ActiveTab::Screenshots {
-                            self.hub.reload_shots();
-                        }
-                        self.sync_fireworks_state();
-                        self.sync_discord();
-                    }
-                }
-            });
-        });
-
-        // Right: Update pill (optional) + Online chip + RU/EN + Min/Max/Close
-        let right_r = Rect::from_min_max(
-            Pos2::new(nav_rect.right() - 380.0, nav_rect.top()),
-            Pos2::new(nav_rect.right() - 12.0, nav_rect.bottom()),
-        );
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(right_r), |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Window Controls
-                if action_button(ui, "×", Color32::TRANSPARENT, C_MUTED, Color32::TRANSPARENT, Vec2::new(28.0, 26.0), 6, 15.0, true).clicked() {
-                    self.win_req.close = true;
-                }
-                if action_button(ui, "□", Color32::TRANSPARENT, C_MUTED, Color32::TRANSPARENT, Vec2::new(28.0, 26.0), 6, 12.5, false).clicked() {
-                    self.win_req.toggle_maximize = true;
-                }
-                if action_button(ui, "—", Color32::TRANSPARENT, C_MUTED, Color32::TRANSPARENT, Vec2::new(28.0, 26.0), 6, 11.0, false).clicked() {
-                    self.win_req.minimize = true;
-                }
-
-                ui.add_space(4.0);
-                // Language toggle
-                let lang_lbl = if lang::is_ru() { "RU" } else { "EN" };
-                if action_button(ui, lang_lbl, C_CARD_SOFT, C_TEXT, C_BORDER, Vec2::new(36.0, 26.0), 7, 11.5, true).clicked() {
-                    let next_ru = !lang::is_ru();
-                    lang::set_is_ru(next_ru);
-                    self.cfg.lang = if next_ru { "ru".into() } else { "en".into() };
-                    self.cfg.save();
-                    cosmetics::sync_game_language(next_ru);
-                    self.sync_discord();
-                }
-
-                ui.add_space(6.0);
-                // Live Online Chip
-                let (dot_col, on_txt) = match &self.server_ping {
-                    Some(sp) if sp.online => (
-                        C_EMERALD,
-                        if lang::is_ru() {
-                            format!("Онлайн: {}", sp.players_online)
-                        } else {
-                            format!("Online: {}", sp.players_online)
-                        },
-                    ),
-                    Some(_) => (C_ERR, lang::t("Оффлайн", "Offline").into()),
-                    None => (C_WARN, lang::t("Пинг...", "Ping...").into()),
-                };
-                let on_w = (on_txt.chars().count() as f32 * 6.8 + 34.0).clamp(88.0, 146.0);
-                let (pr, _) = ui.allocate_exact_size(Vec2::new(on_w, 26.0), Sense::hover());
-                ui.painter().rect_filled(pr, CornerRadius::same(13), C_CARD_DARK);
-                ui.painter().rect_stroke(pr, CornerRadius::same(13), Stroke::new(1.0_f32, C_BORDER), egui::StrokeKind::Inside);
-                ui.painter().circle_filled(Pos2::new(pr.left() + 13.0, pr.center().y), 3.6, dot_col);
-                ui.painter().text(
-                    Pos2::new(pr.left() + 23.0, pr.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    &on_txt,
-                    bold_font(11.5),
-                    C_TEXT,
-                );
-
-                // Optional Auto-Update Pill ("Доступна v1.4.0")
-                if let Some(man) = self.pending_update.clone() {
+                    ui.image(egui::load::SizedTexture::new(tex.id(), Vec2::splat(30.0)));
                     ui.add_space(6.0);
-                    let lbl = if lang::is_ru() {
-                        format!("⬆ v{}", man.version)
-                    } else {
-                        format!("⬆ v{}", man.version)
-                    };
+                }
+                ui.label(RichText::new("PPL").color(C_TEXT).font(bold_font(17.5)));
+
+                if let Some(man) = self.pending_update.clone() {
+                    ui.add_space(10.0);
+                    let lbl = format!("⬆ v{}", man.version);
                     if action_button(
                         ui,
                         &lbl,
-                        Color32::from_rgba_unmultiplied(34, 197, 94, 54),
+                        Color32::from_rgba_unmultiplied(16, 62, 42, 230),
                         C_MINT,
-                        C_EMERALD,
-                        Vec2::new(78.0, 26.0),
-                        13,
+                        C_EMERALD_BORDER,
+                        Vec2::new(72.0, 26.0),
+                        8,
                         11.5,
                         true,
                     )
@@ -1249,10 +1141,146 @@ impl PplApp {
                 }
             });
         });
+
+        // CENTER COLUMN: 6 Tabs STRICTLY centered horizontally across the entire window!
+        let tabs = [
+            (ActiveTab::Play, lang::t("Играть", "Play")),
+            (ActiveTab::Wardrobe, lang::t("Гардероб", "Wardrobe")),
+            (ActiveTab::Screenshots, lang::t("Снимки", "Shots")),
+            (ActiveTab::Schematics, lang::t("Схемы", "Schematics")),
+            (ActiveTab::Advent, lang::t("Адвент", "Advent")),
+            (ActiveTab::Settings, lang::t("Настройки", "Settings")),
+        ];
+        let tab_widths: Vec<f32> = tabs
+            .iter()
+            .map(|(_, l)| (l.chars().count() as f32 * 7.8 + 26.0).max(68.0))
+            .collect();
+        let tab_gap = 6.0f32;
+        let total_tabs_w: f32 = tab_widths.iter().sum::<f32>() + tab_gap * (tabs.len() as f32 - 1.0);
+        // Clamp center slightly only on narrow windows so it never collides with right controls (262px + 28px = 290px)
+        let right_edge_limit = nav_rect.right() - 294.0;
+        let left_edge_limit = nav_rect.left() + 196.0;
+        let ideal_left = nav_rect.center().x - total_tabs_w * 0.5;
+        let start_x = ideal_left.min(right_edge_limit - total_tabs_w).max(left_edge_limit);
+
+        let mut cur_x = start_x;
+        for (i, (tab_id, label)) in tabs.iter().enumerate() {
+            let w = tab_widths[i];
+            let tr = Rect::from_min_size(Pos2::new(cur_x, nav_rect.top() + 8.0), Vec2::new(w, 44.0));
+            let resp = ui.interact(tr, ui.id().with(("nav_tab", i)), Sense::click());
+            let is_act = self.active_tab == *tab_id;
+            let col = if is_act {
+                C_TEXT
+            } else if resp.hovered() {
+                Color32::from_rgb(220, 232, 238)
+            } else {
+                C_MUTED
+            };
+            ui.painter().text(
+                Pos2::new(tr.center().x, nav_rect.center().y - 1.0),
+                egui::Align2::CENTER_CENTER,
+                *label,
+                if is_act { bold_font(13.5) } else { egui::FontId::proportional(13.5) },
+                col,
+            );
+            if is_act {
+                let bar_w = (w - 22.0).max(34.0);
+                let bar = Rect::from_center_size(
+                    Pos2::new(tr.center().x, nav_rect.center().y + 15.5),
+                    Vec2::new(bar_w, 3.0),
+                );
+                ui.painter().rect_filled(bar, CornerRadius::same(2), C_EMERALD);
+            }
+            if resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.clicked() && self.active_tab != *tab_id {
+                self.active_tab = *tab_id;
+                if *tab_id == ActiveTab::Screenshots {
+                    self.hub.reload_shots();
+                }
+                self.sync_fireworks_state();
+                self.sync_discord();
+            }
+            cur_x += w + tab_gap;
+        }
+
+        // RIGHT COLUMN (`28px` right margin): emerald `● 159 онлайн` | `RU` | `30×30` `—` `□` `×`
+        let right_r = Rect::from_min_max(
+            Pos2::new(nav_rect.right() - 310.0, nav_rect.top()),
+            Pos2::new(nav_rect.right() - 28.0, nav_rect.bottom()),
+        );
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(right_r), |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+
+                if window_ctrl_button(ui, WinBtnKind::Close).clicked() {
+                    self.win_req.close = true;
+                }
+                if window_ctrl_button(ui, WinBtnKind::Maximize).clicked() {
+                    self.win_req.toggle_maximize = true;
+                }
+                if window_ctrl_button(ui, WinBtnKind::Minimize).clicked() {
+                    self.win_req.minimize = true;
+                }
+
+                ui.add_space(2.0);
+                let lang_lbl = if lang::is_ru() { "RU" } else { "EN" };
+                if action_button(ui, lang_lbl, C_CARD_SOFT, C_TEXT, C_BORDER, Vec2::new(42.0, 30.0), 8, 12.2, true).clicked() {
+                    let next_ru = !lang::is_ru();
+                    lang::set_is_ru(next_ru);
+                    self.cfg.lang = if next_ru { "ru".into() } else { "en".into() };
+                    self.cfg.save();
+                    cosmetics::sync_game_language(next_ru);
+                    self.sync_discord();
+                }
+
+                ui.add_space(2.0);
+                let (dot_col, on_txt, pill_bg, pill_bd, txt_col) = match &self.server_ping {
+                    Some(sp) if sp.online => (
+                        C_EMERALD,
+                        if lang::is_ru() {
+                            format!("{} онлайн", sp.players_online)
+                        } else {
+                            format!("{} online", sp.players_online)
+                        },
+                        Color32::from_rgba_unmultiplied(15, 48, 36, 232),
+                        Color32::from_rgba_unmultiplied(34, 197, 94, 115),
+                        C_MINT,
+                    ),
+                    Some(_) => (
+                        C_ERR,
+                        lang::t("Оффлайн", "Offline").into(),
+                        C_CANCEL_BG,
+                        C_CANCEL_BORDER,
+                        C_CANCEL_FG,
+                    ),
+                    None => (
+                        C_WARN,
+                        lang::t("Пинг...", "Ping...").into(),
+                        C_CARD_SOFT,
+                        C_BORDER,
+                        C_MUTED,
+                    ),
+                };
+                let on_w = (on_txt.chars().count() as f32 * 6.8 + 34.0).clamp(88.0, 134.0);
+                let (pr, _) = ui.allocate_exact_size(Vec2::new(on_w, 30.0), Sense::hover());
+                ui.painter().rect_filled(pr, CornerRadius::same(8), pill_bg);
+                ui.painter().rect_stroke(pr, CornerRadius::same(8), Stroke::new(1.0_f32, pill_bd), egui::StrokeKind::Inside);
+                ui.painter().circle_filled(Pos2::new(pr.left() + 14.0, pr.center().y), 3.5, dot_col);
+                ui.painter().text(
+                    Pos2::new(pr.left() + 24.0, pr.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    &on_txt,
+                    bold_font(12.0),
+                    txt_col,
+                );
+            });
+        });
     }
 
     // ========================================================================
-    // Play Tab — 3-Column Stage (1:1 with `docs/screenshots/01_play.png`)
+    // Play Tab — 1:1 Original Single Outer `stageCard` + Balanced 3 Columns
     // ========================================================================
 
     fn draw_play_tab(
@@ -1262,20 +1290,44 @@ impl PplApp {
         play_avatar_tex: Option<egui::TextureId>,
         dt: f64,
     ) {
-        let stage_rect = ui.available_rect_before_wrap();
-        // Rich stage gradient
-        paint_vertical_gradient(ui.painter(), stage_rect, C_STAGE_TOP, C_STAGE_BOT, 0.0, Stroke::NONE);
+        let body = ui.available_rect_before_wrap();
+        // Single outer rounded `stageCard` (28px left/right, 20px top, 22px bottom, radius 18px)
+        let stage_rect = Rect::from_min_max(
+            Pos2::new(body.left() + 28.0, body.top() + 20.0),
+            Pos2::new(body.right() - 28.0, body.bottom() - 22.0),
+        );
 
-        // New Year Fireworks Overlay behind cards on Play Stage!
+        paint_vertical_gradient(
+            ui.painter(),
+            stage_rect,
+            C_STAGE_TOP,
+            C_STAGE_BOT,
+            18.0,
+            Stroke::new(1.0_f32, C_BORDER),
+        );
+        paint_stage_center_glow(
+            ui.painter(),
+            stage_rect,
+            Pos2::new(stage_rect.center().x, stage_rect.center().y - 16.0),
+        );
+
+        // New Year Fireworks Overlay cleanly clipped inside stageCard
         if self.fireworks.is_active() {
-            self.fireworks.step_and_paint(ui.painter(), stage_rect, if self.preview_mode { 0.0 } else { dt });
+            self.fireworks.step_and_paint(
+                ui.painter(),
+                stage_rect.shrink(4.0),
+                if self.preview_mode { 0.0 } else { dt },
+            );
         }
 
-        let inner = stage_rect.shrink2(Vec2::new(22.0, 18.0));
-        let left_w = 296.0f32;
-        let right_w = 318.0f32;
+        let inner = Rect::from_min_max(
+            Pos2::new(stage_rect.left() + 26.0, stage_rect.top() + 24.0),
+            Pos2::new(stage_rect.right() - 26.0, stage_rect.bottom() - 22.0),
+        );
+        let left_w = 266.0f32;
+        let right_w = 256.0f32;
         let gap = 16.0f32;
-        let center_w = (inner.width() - left_w - right_w - gap * 2.0).max(240.0);
+        let center_w = (inner.width() - left_w - right_w - gap * 2.0).max(260.0);
 
         let left_rect = Rect::from_min_size(inner.min, Vec2::new(left_w, inner.height()));
         let center_rect = Rect::from_min_size(
@@ -1289,122 +1341,107 @@ impl PplApp {
 
         let is_ru = lang::is_ru();
 
-        // ---------------- LEFT COLUMN: Title, Status, Holiday Card ----------------
+        // ---------------- LEFT COLUMN (1:1 with orig `01_play.png`) ----------------
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(left_rect), |ui| {
-            ui.add_space(10.0);
-            ui.label(RichText::new("PepeLand 26.3").color(C_TEXT).font(bold_font(30.0)));
+            // Top block: Title, Subtitle, Server pill
+            ui.label(RichText::new("PPL Client • 26.3").color(C_TEXT).font(bold_font(22.0)));
             ui.add_space(4.0);
 
-            let status_txt = if self.game_running {
-                lang::t("Игра запущена", "Game running")
+            let sub_txt = if self.game_running {
+                lang::t("Игра запущена", "Game is running").to_string()
             } else if self.launching {
-                &self.launch_status_text
+                self.launch_status_text.clone()
             } else if self.cfg.local_mode {
-                lang::t("Локальный тестовый режим", "Local test mode")
+                lang::t("Локальный тестовый режим", "Local test mode").to_string()
+            } else if !self.pack_version_label.is_empty() {
+                if is_ru {
+                    format!("Готов к запуску • {}", self.pack_version_label)
+                } else {
+                    format!("Ready to launch • {}", self.pack_version_label)
+                }
             } else {
-                lang::t("Готово к игре • Fabric + Vulkan", "Ready to play • Fabric + Vulkan")
+                lang::t("Готов к запуску", "Ready to launch").to_string()
             };
-            ui.horizontal(|ui| {
-                let (dr, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-                let dot = if self.game_running { C_EMERALD } else { C_MINT_BRIGHT };
-                ui.painter().circle_filled(dr.center(), 4.2, dot);
-                ui.label(RichText::new(status_txt).color(C_MINT_BRIGHT).size(12.8));
-            });
+            ui.label(RichText::new(sub_txt).color(C_MINT_BRIGHT).size(12.2));
+            ui.add_space(12.0);
 
-            ui.add_space(10.0);
-            let ping_txt = match &self.server_ping {
-                Some(sp) if sp.online => format!("{} • {} ms", pepeland::SERVER_HOST, sp.ping_ms),
-                _ => pepeland::SERVER_HOST.to_string(),
-            };
-            pill_badge(ui, &ping_txt, C_TEXT, C_CARD_DARK, C_BORDER);
+            // Compact `ru.play.pepeland.net` pill (exact match to original)
+            egui::Frame::NONE
+                .fill(C_CARD_DARK)
+                .stroke(Stroke::new(1.0_f32, C_BORDER))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(12, 6))
+                .show(ui, |ui| {
+                    ui.label(RichText::new(pepeland::SERVER_HOST).color(C_TEXT).size(12.0));
+                });
 
-            ui.add_space(18.0);
-
-            // Holiday / New Year Card (`ПЕПЕЛЕНД • НОВЫЙ ГОД`)
+            // Vertically centered compact Holiday Card (`ПЕПЕЛЕНД • НОВЫЙ ГОД`, huge `2026`, countdown underneath)
             let is_ny = holiday::is_new_year_celebration();
             let disp_year = holiday::display_year();
-            emerald_card_frame(Margin::same(16)).show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.label(
-                    RichText::new(lang::t("ПЕПЕЛЕНД • НОВЫЙ ГОД", "PEPELAND • NEW YEAR"))
-                        .color(if is_ny { C_GOLD } else { C_MINT_BRIGHT })
-                        .font(bold_font(10.8)),
-                );
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
+            let ny_card_h = 136.0f32;
+            let ny_rect = Rect::from_min_size(
+                Pos2::new(left_rect.left(), left_rect.center().y - ny_card_h * 0.5 + 14.0),
+                Vec2::new(250.0, ny_card_h),
+            );
+            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(ny_rect), |ui| {
+                let ny_resp = ui.interact(ny_rect, ui.id().with("ny_card_click"), Sense::click());
+                dark_card_frame(Margin::symmetric(18, 16)).show(ui, |ui| {
+                    ui.set_min_size(Vec2::new(214.0, ny_card_h - 32.0));
+                    ui.label(
+                        RichText::new(lang::t("ПЕПЕЛЕНД • НОВЫЙ ГОД", "PEPELAND • NEW YEAR"))
+                            .color(if is_ny { C_GOLD } else { C_MUTED })
+                            .font(bold_font(10.5)),
+                    );
+                    ui.add_space(4.0);
                     ui.label(
                         RichText::new(format!("{}", disp_year))
                             .color(if is_ny { C_GOLD } else { C_TEXT })
-                            .font(bold_font(42.0)),
+                            .font(bold_font(48.0)),
                     );
-                    ui.add_space(8.0);
-                    ui.vertical(|ui| {
-                        ui.add_space(6.0);
-                        let line1 = if is_ny {
-                            lang::t("С Новым годом!", "Happy New Year!")
-                        } else {
-                            lang::t("До Нового года:", "Until New Year:")
-                        };
-                        ui.label(RichText::new(line1).color(C_MINT).font(bold_font(12.5)));
-                        let line2 = if is_ny {
-                            lang::t("Салют на Пепеленде 🎉", "PepeLand fireworks 🎉").into()
-                        } else {
+                    ui.add_space(6.0);
+                    let cd_line = if is_ny {
+                        lang::t("С Новым годом! 🎉", "Happy New Year! 🎉").to_string()
+                    } else {
+                        format!(
+                            "{} {}: {}",
+                            lang::t("До", "Until"),
+                            holiday::next_year_target(),
                             holiday::format_countdown(holiday::seconds_until_new_year(), is_ru)
-                        };
-                        ui.label(RichText::new(line2).color(C_GOLD_SOFT).font(mono_font(13.0)));
-                    });
+                        )
+                    };
+                    ui.label(
+                        RichText::new(cd_line)
+                            .color(if is_ny { C_GOLD_SOFT } else { C_MINT_BRIGHT })
+                            .font(bold_font(12.2)),
+                    );
                 });
-                ui.add_space(8.0);
-                let claimed = cosmetics::advent_claimed_count();
-                let adv_lbl = if is_ru {
-                    format!("🎁 Адвент-календарь ({}/41)", claimed)
-                } else {
-                    format!("🎁 Advent Calendar ({}/41)", claimed)
-                };
-                if action_button(
-                    ui,
-                    &adv_lbl,
-                    C_CARD_DARK,
-                    C_MINT,
-                    C_EMERALD_BORDER,
-                    Vec2::new(ui.available_width(), 32.0),
-                    8,
-                    12.2,
-                    true,
-                )
-                .clicked()
-                {
+                if ny_resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if ny_resp.clicked() {
                     self.active_tab = ActiveTab::Advent;
                     self.sync_fireworks_state();
                     self.sync_discord();
                 }
             });
 
-            // Bottom subtle hint
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                ui.label(
-                    RichText::new(lang::t(
-                        "↻ Потяни за персонажа, чтобы повернуть",
-                        "↻ Drag the character to rotate",
-                    ))
-                    .color(C_MUTED)
-                    .size(11.5),
-                );
-                let vk_badge = if self.vk.renderpearl_ready != 0 {
-                    format!("Vulkan {}.{} • Rust Native", self.vk.api_major, self.vk.api_minor)
-                } else {
-                    "Rust Native • Horizon 8-Kernel".into()
-                };
-                ui.label(RichText::new(vk_badge).color(Color32::from_rgba_unmultiplied(134, 239, 172, 160)).size(11.0));
-            });
+            // Bottom-left subtle hint ONLY (exact match to original `01_play.png`)
+            ui.painter().text(
+                Pos2::new(left_rect.left(), left_rect.bottom() - 4.0),
+                egui::Align2::LEFT_BOTTOM,
+                lang::t("Тяни скин мышкой • 3D физика", "Drag skin to spin • 3D physics"),
+                egui::FontId::proportional(11.5),
+                Color32::from_rgb(112, 132, 146),
+            );
         });
 
-        // ---------------- CENTER COLUMN: Live GPU 3D Avatar + PLAY CTA ----------------
+        // ---------------- CENTER COLUMN: 3D Avatar + Wide Glowing `ИГРАТЬ` CTA ----------------
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(center_rect), |ui| {
-            let bottom_h = if self.launching || self.pack_installing { 98.0 } else { 72.0 };
+            let cta_h = 48.0f32;
+            let bottom_reserve = if self.launching || self.pack_installing { 82.0 } else { 64.0 };
             let av_rect = Rect::from_min_max(
-                center_rect.min,
-                Pos2::new(center_rect.right(), (center_rect.bottom() - bottom_h).max(center_rect.top() + 140.0)),
+                Pos2::new(center_rect.left(), center_rect.top() + 6.0),
+                Pos2::new(center_rect.right(), (center_rect.bottom() - bottom_reserve).max(center_rect.top() + 180.0)),
             );
             self.play_avatar_rect = Some(av_rect);
 
@@ -1418,7 +1455,7 @@ impl PplApp {
             }
 
             let drag = ui.interact(av_rect, ui.id().with("play_av_drag"), Sense::drag());
-            if drag.dragged() {
+            if drag.dragged() && drag.drag_delta().x.abs() > 0.01 {
                 self.play_scene.is_dragging = true;
                 self.play_scene.drag_delta(drag.drag_delta().x);
             } else {
@@ -1428,28 +1465,30 @@ impl PplApp {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
 
-            // Big Emerald PLAY / Red STOP Button centered under avatar
-            let cta_w = 248.0f32.min(center_rect.width() - 16.0);
-            let cta_y = center_rect.bottom() - if self.launching || self.pack_installing { 58.0 } else { 34.0 };
-            let cta_rect = Rect::from_center_size(Pos2::new(center_rect.center().x, cta_y), Vec2::new(cta_w, 48.0));
+            // Wide bright emerald `ИГРАТЬ` button centered under avatar (276×48, no triangle!)
+            let cta_w = 276.0f32.min(center_rect.width() - 12.0);
+            let cta_cy = center_rect.bottom() - if self.launching || self.pack_installing { 46.0 } else { 26.0 };
+            let cta_rect = Rect::from_center_size(Pos2::new(center_rect.center().x, cta_cy), Vec2::new(cta_w, cta_h));
 
             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(cta_rect), |ui| {
-                let (lbl, bg, fg, bd) = if self.game_running {
-                    (lang::t("■ ОСТАНОВИТЬ", "■ STOP GAME"), C_CANCEL_BG, C_CANCEL_FG, C_CANCEL_BORDER)
+                let (lbl, bg, fg, bd, glow) = if self.game_running {
+                    (lang::t("СТОП", "STOP"), C_CANCEL_BG, C_CANCEL_FG, C_CANCEL_BORDER, None)
                 } else if self.launching || self.pack_installing {
-                    (lang::t("ЗАПУСК...", "LAUNCHING..."), Color32::from_rgb(24, 130, 68), C_TEXT, C_EMERALD_BORDER)
+                    (lang::t("ЗАПУСК...", "LAUNCHING..."), Color32::from_rgb(24, 134, 70), C_TEXT, C_EMERALD_BORDER, None)
+                } else if self.cfg.local_mode {
+                    (lang::t("ЗАПУСТИТЬ ЛОКАЛЬНО", "LAUNCH LOCALLY"), C_EMERALD, C_EMERALD_FG, C_EMERALD_BORDER, Some(C_EMERALD))
                 } else {
-                    (lang::t("▶ ИГРАТЬ", "▶ PLAY"), C_EMERALD, C_EMERALD_FG, C_EMERALD_BORDER)
+                    (lang::t("ИГРАТЬ", "PLAY"), C_EMERALD, C_EMERALD_FG, C_EMERALD_BORDER, Some(C_EMERALD))
                 };
-                if action_button(ui, lbl, bg, fg, bd, Vec2::new(cta_w, 48.0), 12, 16.5, true).clicked() {
+                if play_cta_button(ui, lbl, bg, fg, bd, glow, Vec2::new(cta_w, cta_h)).clicked() {
                     self.trigger_play();
                 }
             });
 
             if self.launching || self.pack_installing {
                 let bar_rect = Rect::from_center_size(
-                    Pos2::new(center_rect.center().x, center_rect.bottom() - 14.0),
-                    Vec2::new(cta_w + 30.0, 22.0),
+                    Pos2::new(center_rect.center().x, center_rect.bottom() - 9.0),
+                    Vec2::new(cta_w + 18.0, 12.0),
                 );
                 ui.allocate_new_ui(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
                     let pct = if self.launching { self.launch_progress_pct } else { self.pack_progress_pct };
@@ -1458,177 +1497,182 @@ impl PplApp {
             }
         });
 
-        // ---------------- RIGHT COLUMN: Account & Pass Card (Multi-Account 1-Click Switcher) ----------------
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(right_rect), |ui| {
-            card_frame(Margin::same(16)).show(ui, |ui| {
-                ui.set_min_size(Vec2::new(right_w - 32.0, inner.height() - 32.0));
+        // ---------------- RIGHT COLUMN: Compact Vertically-Centered `АККАУНТ И ПРОХОДКА` Card ----------------
+        let extra_accounts = self.account_store.accounts.len().saturating_sub(1);
+        let mut est_card_h = 286.0f32;
+        if extra_accounts > 0 && !self.cfg.local_mode {
+            est_card_h += (extra_accounts.min(3) as f32) * 32.0 + 18.0;
+        }
+        if self.signing_in {
+            est_card_h += 92.0;
+        }
+        let card_h = est_card_h.min(inner.height() - 16.0);
+        let card_top = (right_rect.center().y - card_h * 0.5).max(right_rect.top() + 8.0);
+        let card_bounds = Rect::from_min_size(
+            Pos2::new(right_rect.left(), card_top),
+            Vec2::new(right_w, right_rect.bottom() - card_top),
+        );
 
-                // Header + account count badge
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(card_bounds), |ui| {
+            dark_card_frame(Margin::same(18)).show(ui, |ui| {
+                let cw = right_w - 36.0;
+                ui.set_width(cw);
+
+                // Card Header
                 ui.horizontal(|ui| {
                     section_header(ui, lang::t("АККАУНТ И ПРОХОДКА", "ACCOUNT & PASS"));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let cnt = self.account_store.accounts.len();
-                        if cnt > 1 {
+                    if self.account_store.accounts.len() > 1 && !self.cfg.local_mode {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let badge = if is_ru {
-                                format!("{} акк.", cnt)
+                                format!("{} акк.", self.account_store.accounts.len())
                             } else {
-                                format!("{} accs", cnt)
+                                format!("{} accs", self.account_store.accounts.len())
                             };
-                            pill_badge(
-                                ui,
-                                &badge,
-                                C_MINT,
-                                Color32::from_rgba_unmultiplied(34, 197, 94, 40),
-                                C_EMERALD_BORDER,
-                            );
-                        }
-                    });
+                            ui.label(RichText::new(badge).color(C_MINT_BRIGHT).font(bold_font(10.8)));
+                        });
+                    }
                 });
-                ui.add_space(10.0);
+                ui.add_space(6.0);
 
-                // Active Profile Banner
+                // Active Player Nick ONCE (zero duplication!) + License Badge
                 if self.cfg.local_mode {
-                    let nick = self.cfg.local_username.clone();
-                    let head_id = self.ensure_mini_head(ctx, &nick, "");
-                    dark_card_frame(Margin::same(10)).show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.image(egui::load::SizedTexture::new(head_id, Vec2::splat(30.0)));
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(&nick).color(C_TEXT).font(bold_font(15.0)));
-                                ui.label(
-                                    RichText::new(lang::t("Локальный тестовый режим", "Local offline test mode"))
-                                        .color(C_GOLD_SOFT)
-                                        .size(11.5),
-                                );
-                            });
-                        });
-                    });
+                    ui.label(RichText::new(&self.cfg.local_username).color(C_TEXT).font(bold_font(18.5)));
+                    ui.add_space(6.0);
+                    pill_badge(
+                        ui,
+                        lang::t("Локальный тест", "Local test mode"),
+                        C_GOLD_SOFT,
+                        Color32::from_rgba_unmultiplied(64, 44, 14, 210),
+                        Color32::from_rgba_unmultiplied(245, 158, 11, 130),
+                    );
                 } else if let Some(active) = self.active_account().cloned() {
-                    let head_id = self.ensure_mini_head(ctx, &active.username, &active.uuid);
-                    dark_card_frame(Margin::same(10)).show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.image(egui::load::SizedTexture::new(head_id, Vec2::splat(30.0)));
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(&active.username).color(C_TEXT).font(bold_font(15.0)));
-                                let sub = if active.has_java_license {
-                                    lang::t("✓ Лицензия Minecraft Java", "✓ Minecraft Java License")
-                                } else {
-                                    lang::t("⚠ Нет лицензии Java", "⚠ No Java License")
-                                };
-                                ui.label(
-                                    RichText::new(sub)
-                                        .color(if active.has_java_license { C_MINT_BRIGHT } else { C_WARN })
-                                        .size(11.5),
-                                );
-                            });
-                        });
-                    });
+                    ui.label(RichText::new(&active.username).color(C_TEXT).font(bold_font(18.5)));
+                    ui.add_space(6.0);
+                    if active.has_java_license {
+                        pill_badge(
+                            ui,
+                            lang::t("Лицензия Java ✓", "Java License ✓"),
+                            C_MINT,
+                            Color32::from_rgba_unmultiplied(15, 56, 38, 225),
+                            C_EMERALD_BORDER,
+                        );
+                    } else {
+                        pill_badge(
+                            ui,
+                            lang::t("Нет лицензии Java", "No Java License"),
+                            C_CANCEL_FG,
+                            C_CANCEL_BG,
+                            C_CANCEL_BORDER,
+                        );
+                    }
                 } else {
-                    dark_card_frame(Margin::same(12)).show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.label(
-                            RichText::new(lang::t("Аккаунт не подключён", "Not signed in"))
-                                .color(C_TEXT)
-                                .font(bold_font(14.0)),
-                        );
-                        ui.label(
-                            RichText::new(lang::t(
-                                "Войди через Microsoft, чтобы играть на PepeLand.",
-                                "Sign in with Microsoft to join PepeLand.",
-                            ))
-                            .color(C_MUTED)
-                            .size(11.5),
-                        );
-                    });
+                    ui.label(
+                        RichText::new(lang::t("Не выполнен вход", "Not signed in"))
+                            .color(C_TEXT)
+                            .font(bold_font(17.0)),
+                    );
                 }
 
-                // Multi-Account 1-Click Switcher List
-                if !self.account_store.accounts.is_empty() {
+                ui.add_space(10.0);
+
+                // Pass Status / Short Guidance Note (1:1 with orig `01_play.png`)
+                if self.pass_checking {
+                    ui.label(
+                        RichText::new(lang::t("Проверка статуса проходки...", "Checking pass status..."))
+                            .color(C_MINT_BRIGHT)
+                            .size(11.8),
+                    );
+                } else if let Some(pr) = &self.pass_result {
+                    let col = match pr.state {
+                        PassState::LicenseVerifiedCheckCabinet => C_MINT_BRIGHT,
+                        PassState::NoLicense | PassState::RejectedByServer => C_ERR,
+                        _ => C_WARN,
+                    };
+                    ui.label(RichText::new(&pr.title).color(col).font(bold_font(12.0)));
+                    if !pr.detail.is_empty() {
+                        ui.label(RichText::new(&pr.detail).color(C_MUTED).size(11.2));
+                    }
+                } else {
+                    ui.label(
+                        RichText::new(lang::t(
+                            "Для игры нужна лицензия Minecraft Java. Проходку проверяйте на pepeland.net.",
+                            "Minecraft Java license required. Check your season pass at pepeland.net.",
+                        ))
+                        .color(C_MUTED)
+                        .size(11.8),
+                    );
+                }
+
+                // Compact Multi-Account Switcher (ONLY shown when 2+ accounts exist — zero duplication!)
+                if !self.cfg.local_mode && self.account_store.accounts.len() > 1 {
                     ui.add_space(10.0);
                     let active_key = self
                         .active_account()
                         .map(auth::get_account_key)
                         .unwrap_or_default();
-                    let accounts_snap = self.account_store.accounts.clone();
+                    let others: Vec<AuthAccount> = self
+                        .account_store
+                        .accounts
+                        .iter()
+                        .filter(|a| auth::get_account_key(a) != active_key)
+                        .cloned()
+                        .collect();
                     let mut switch_to: Option<String> = None;
                     let mut remove_uuid: Option<String> = None;
 
+                    ui.label(
+                        RichText::new(lang::t("Другие профили:", "Other profiles:"))
+                            .color(C_MUTED)
+                            .size(10.8),
+                    );
+                    ui.add_space(4.0);
                     egui::ScrollArea::vertical()
-                        .id_salt("play_multi_accounts")
-                        .max_height(132.0)
+                        .id_salt("play_other_accounts")
+                        .max_height(88.0)
                         .show(ui, |ui| {
-                        for acc in &accounts_snap {
-                            let key = auth::get_account_key(acc);
-                            let is_cur = !self.cfg.local_mode && key == active_key;
-                            let head_id = self.ensure_mini_head(ctx, &acc.username, &acc.uuid);
-
-                            let bg = if is_cur { C_SEL_BG } else { C_ITEM_BG };
-                            let bd = if is_cur { C_EMERALD } else { C_BORDER };
-                            egui::Frame::NONE
-                                .fill(bg)
-                                .stroke(Stroke::new(1.0_f32, bd))
-                                .corner_radius(CornerRadius::same(8))
-                                .inner_margin(Margin::symmetric(8, 6))
-                                .show(ui, |ui| {
-                                    ui.set_min_width(ui.available_width());
-                                    ui.horizontal(|ui| {
-                                        ui.image(egui::load::SizedTexture::new(head_id, Vec2::splat(20.0)));
-                                        let name_resp = ui.add(
-                                            egui::Label::new(
-                                                RichText::new(&acc.username)
-                                                    .color(if is_cur { C_MINT } else { C_TEXT })
-                                                    .font(if is_cur { bold_font(12.5) } else { egui::FontId::proportional(12.5) }),
-                                            )
-                                            .sense(Sense::click()),
-                                        );
-                                        if name_resp.hovered() {
-                                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                        }
-                                        if name_resp.clicked() && !is_cur {
-                                            switch_to = Some(acc.uuid.clone());
-                                        }
-
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            if action_button(
-                                                ui,
-                                                "×",
-                                                Color32::TRANSPARENT,
-                                                C_MUTED,
-                                                Color32::TRANSPARENT,
-                                                Vec2::new(22.0, 20.0),
-                                                5,
-                                                12.5,
-                                                true,
-                                            )
-                                            .clicked()
-                                            {
-                                                remove_uuid = Some(acc.uuid.clone());
+                            for acc in &others {
+                                let head_id = self.ensure_mini_head(ctx, &acc.username, &acc.uuid);
+                                egui::Frame::NONE
+                                    .fill(C_ITEM_BG)
+                                    .stroke(Stroke::new(1.0_f32, C_BORDER))
+                                    .corner_radius(CornerRadius::same(8))
+                                    .inner_margin(Margin::symmetric(8, 5))
+                                    .show(ui, |ui| {
+                                        ui.set_width((cw - 18.0).max(120.0));
+                                        ui.horizontal(|ui| {
+                                            ui.image(egui::load::SizedTexture::new(head_id, Vec2::splat(16.0)));
+                                            let r = ui.add(
+                                                egui::Label::new(RichText::new(&acc.username).color(C_TEXT).size(12.0))
+                                                    .sense(Sense::click()),
+                                            );
+                                            if r.hovered() {
+                                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                             }
-                                            if is_cur {
-                                                ui.label(RichText::new("●").color(C_EMERALD).size(10.0));
-                                            } else if action_button(
-                                                ui,
-                                                lang::t("Выбрать", "Use"),
-                                                C_CARD_SOFT,
-                                                C_TEXT,
-                                                C_BORDER,
-                                                Vec2::new(62.0, 22.0),
-                                                6,
-                                                10.8,
-                                                false,
-                                            )
-                                            .clicked()
-                                            {
+                                            if r.clicked() {
                                                 switch_to = Some(acc.uuid.clone());
                                             }
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if action_button(
+                                                    ui,
+                                                    "×",
+                                                    Color32::TRANSPARENT,
+                                                    C_MUTED,
+                                                    Color32::TRANSPARENT,
+                                                    Vec2::new(20.0, 18.0),
+                                                    4,
+                                                    12.0,
+                                                    true,
+                                                )
+                                                .clicked()
+                                                {
+                                                    remove_uuid = Some(acc.uuid.clone());
+                                                }
+                                            });
                                         });
                                     });
-                                });
-                            ui.add_space(4.0);
-                        }
-                    });
+                                ui.add_space(4.0);
+                            }
+                        });
 
                     if let Some(u) = switch_to {
                         if let Some(switched) = auth::set_active_account(&u) {
@@ -1638,7 +1682,6 @@ impl PplApp {
                             self.cfg.save();
                             self.pass_result = None;
                             self.sync_avatar_skin();
-                            self.trigger_pass_check();
                             self.show_toast(if is_ru {
                                 format!("Активный профиль: {}", switched.username)
                             } else {
@@ -1651,175 +1694,78 @@ impl PplApp {
                         self.account_store = auth::load_store();
                         self.pass_result = None;
                         self.sync_avatar_skin();
-                        if self.active_account().is_some() {
-                            self.trigger_pass_check();
-                        }
                     }
                 }
 
-                // Inline Microsoft Device Code Banner
+                // Inline Microsoft Device Code Banner (only while signing in)
                 if self.signing_in {
                     ui.add_space(10.0);
-                    emerald_card_frame(Margin::same(12)).show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
+                    emerald_card_frame(Margin::same(10)).show(ui, |ui| {
+                        ui.set_width((cw - 20.0).max(120.0));
                         ui.label(
-                            RichText::new(lang::t("ВХОД ЧЕРЕЗ MICROSOFT", "MICROSOFT SIGN-IN"))
+                            RichText::new(lang::t("КОД ВХОДА MICROSOFT", "MICROSOFT DEVICE CODE"))
                                 .color(C_MINT_BRIGHT)
-                                .font(bold_font(10.8)),
+                                .font(bold_font(10.5)),
                         );
-                        ui.add_space(4.0);
+                        ui.add_space(3.0);
                         if let Some(dc) = self.device_code.clone() {
-                            ui.label(RichText::new(&dc.user_code).color(C_GOLD).font(mono_font(20.0)));
-                            ui.add_space(4.0);
+                            ui.label(RichText::new(&dc.user_code).color(C_GOLD).font(mono_font(18.0)));
+                            ui.add_space(5.0);
                             ui.horizontal(|ui| {
-                                if action_button(
-                                    ui,
-                                    lang::t("Копировать", "Copy code"),
-                                    C_EMERALD,
-                                    C_EMERALD_FG,
-                                    C_EMERALD_BORDER,
-                                    Vec2::new(106.0, 26.0),
-                                    7,
-                                    11.5,
-                                    true,
-                                )
-                                .clicked()
-                                {
+                                let bw = (cw - 28.0) * 0.5;
+                                if action_button(ui, lang::t("Копировать", "Copy"), C_EMERALD, C_EMERALD_FG, C_EMERALD_BORDER, Vec2::new(bw, 26.0), 7, 11.2, true).clicked() {
                                     let _ = win32_util::clipboard_set_text(&dc.user_code);
                                     self.show_toast(lang::t("Код скопирован", "Code copied").into());
                                 }
-                                if action_button(
-                                    ui,
-                                    lang::t("Открыть сайт", "Open link"),
-                                    C_CARD_SOFT,
-                                    C_TEXT,
-                                    C_BORDER,
-                                    Vec2::new(98.0, 26.0),
-                                    7,
-                                    11.5,
-                                    false,
-                                )
-                                .clicked()
-                                {
+                                if action_button(ui, lang::t("Сайт", "Open"), C_CARD_SOFT, C_TEXT, C_BORDER, Vec2::new(bw, 26.0), 7, 11.2, false).clicked() {
                                     win32_util::open_shell_target(&dc.verification_uri);
                                 }
                             });
                         } else {
-                            ui.label(
-                                RichText::new(lang::t("Запрос кода у Microsoft...", "Requesting device code..."))
-                                    .color(C_MUTED)
-                                    .size(12.0),
-                            );
+                            ui.label(RichText::new(lang::t("Запрос кода...", "Requesting code...")).color(C_MUTED).size(11.5));
                         }
                     });
                 }
 
-                // Pass Status Box
-                if let Some(pr) = &self.pass_result {
-                    ui.add_space(10.0);
-                    let col = match pr.state {
-                        PassState::LicenseVerifiedCheckCabinet => C_MINT_BRIGHT,
-                        PassState::NoLicense | PassState::RejectedByServer => C_ERR,
-                        _ => C_WARN,
-                    };
-                    dark_card_frame(Margin::symmetric(10, 8)).show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.label(RichText::new(&pr.title).color(col).font(bold_font(12.0)));
-                        if !pr.detail.is_empty() {
-                            ui.label(RichText::new(&pr.detail).color(C_MUTED).size(11.0));
-                        }
-                    });
-                }
+                ui.add_space(14.0);
 
-                // Bottom Account Action Buttons
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.horizontal(|ui| {
-                        let half = (ui.available_width() - 6.0) * 0.5;
-                        if action_button(
-                            ui,
-                            lang::t("Проверить проходку", "Check pass"),
-                            C_CARD_SOFT,
-                            C_TEXT,
-                            C_BORDER,
-                            Vec2::new(half, 32.0),
-                            8,
-                            11.5,
-                            false,
-                        )
-                        .clicked()
-                        {
-                            self.trigger_pass_check();
-                        }
-                        ui.add_space(6.0);
-                        if action_button(
-                            ui,
-                            "pepeland.net",
-                            C_CARD_SOFT,
-                            C_MINT_BRIGHT,
-                            C_EMERALD_BORDER,
-                            Vec2::new(half, 32.0),
-                            8,
-                            11.5,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            win32_util::open_shell_target("https://pepeland.net/");
-                        }
-                    });
-
-                    ui.add_space(6.0);
-
-                    if self.signing_in {
-                        if action_button(
-                            ui,
-                            lang::t("Отменить вход", "Cancel sign-in"),
-                            C_CANCEL_BG,
-                            C_CANCEL_FG,
-                            C_CANCEL_BORDER,
-                            Vec2::new(ui.available_width(), 34.0),
-                            8,
-                            12.5,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            self.cancel_microsoft_login();
-                        }
-                    } else if self.account_store.accounts.is_empty() {
-                        if action_button(
-                            ui,
-                            lang::t("Войти через Microsoft", "Sign in with Microsoft"),
-                            C_EMERALD,
-                            C_EMERALD_FG,
-                            C_EMERALD_BORDER,
-                            Vec2::new(ui.available_width(), 36.0),
-                            8,
-                            13.0,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            self.trigger_microsoft_login();
-                        }
-                    } else {
-                        if action_button(
-                            ui,
-                            lang::t("+ Добавить аккаунт", "+ Add account"),
-                            C_CARD_SOFT,
-                            C_MINT,
-                            C_EMERALD_BORDER,
-                            Vec2::new(ui.available_width(), 34.0),
-                            8,
-                            12.5,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            self.trigger_microsoft_login();
-                        }
+                // Stacked Equal-Width Action Buttons (1:1 with original `01_play.png`)
+                if self.signing_in {
+                    if action_button(ui, lang::t("Отменить вход", "Cancel sign-in"), C_CANCEL_BG, C_CANCEL_FG, C_CANCEL_BORDER, Vec2::new(cw, 36.0), 9, 12.8, true).clicked() {
+                        self.cancel_microsoft_login();
                     }
-                });
+                } else if self.active_account().is_some() && !self.cfg.local_mode {
+                    // Compact split row: `Выйти` + `+ Аккаунт` (exact same 36px height as original)
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let half = (cw - 8.0) * 0.5;
+                        if action_button(ui, lang::t("Выйти", "Sign out"), C_CARD_SOFT, C_TEXT, C_BORDER, Vec2::new(half, 36.0), 9, 12.6, true).clicked() {
+                            if let Some(cur) = self.active_account().cloned() {
+                                let _ = auth::remove_account(&cur.uuid);
+                                self.account_store = auth::load_store();
+                                self.pass_result = None;
+                                self.sync_avatar_skin();
+                            }
+                        }
+                        if action_button(ui, lang::t("+ Аккаунт", "+ Account"), C_CARD_SOFT, C_MINT, C_EMERALD_BORDER, Vec2::new(half, 36.0), 9, 12.4, true).clicked() {
+                            self.trigger_microsoft_login();
+                        }
+                    });
+                } else {
+                    if action_button(ui, lang::t("Войти через Microsoft", "Sign in with Microsoft"), C_EMERALD, C_EMERALD_FG, C_EMERALD_BORDER, Vec2::new(cw, 36.0), 9, 12.8, true).clicked() {
+                        self.trigger_microsoft_login();
+                    }
+                }
+
+                ui.add_space(8.0);
+                if action_button(ui, lang::t("Проверить", "Check pass"), C_CARD_SOFT, C_TEXT, C_BORDER, Vec2::new(cw, 36.0), 9, 12.6, true).clicked() {
+                    self.trigger_pass_check();
+                }
+
+                ui.add_space(8.0);
+                if action_button(ui, lang::t("Открыть pepeland.net", "Open pepeland.net"), C_CARD_SOFT, C_TEXT, C_BORDER, Vec2::new(cw, 36.0), 9, 12.6, true).clicked() {
+                    win32_util::open_shell_target("https://pepeland.net/");
+                }
             });
         });
     }
