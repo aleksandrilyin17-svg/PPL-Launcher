@@ -1,0 +1,12 @@
+[package]
+name = "ppl_core_dll"
+version = "1.0.7"
+edition.workspace = true
+description = "Thin C-ABI cdylib (ppl_core.dll) for Java 25 Horizon FFM -javaagent"
+
+[lib]
+name = "ppl_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+ppl_core_lib = { path = "../ppl_core_lib", default-features = false }

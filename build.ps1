@@ -1,112 +1,90 @@
 param(
     [switch]$NoBundle,
-    [switch]$SkipRustBuild
+    [switch]$ThinPack,
+    [switch]$SkipTests
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$fw = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
-$wpf = "$fw\WPF"
-$csc = "$fw\csc.exe"
-$outExe = Join-Path $root 'PPL-Launcher.exe'
-$tmpExe = Join-Path $root 'PPL-Launcher.new.exe'
-$ico = Join-Path $root 'assets\ppl.ico'
-$manifest = Join-Path $root 'assets\app.manifest'
-$logoPng = Join-Path $root 'assets\pepe_mark_64.png'
-$horizonAgentJar = Join-Path $root 'assets\ppl_rust_agent.jar'
-$mrpack = Join-Path $root 'pack\PPL-26.3-fabric.mrpack'
-$rustDir = Join-Path $root 'rust_core'
-$rustTargetDir = Join-Path $env:TEMP 'ppl_rust_target'
-$rustDll = Join-Path $rustTargetDir 'x86_64-pc-windows-gnu\release\ppl_core.dll'
-$bundleZip = Join-Path $env:TEMP ('ppl_launcher_bundle_' + [Guid]::NewGuid().ToString('N') + '.zip')
+$cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
+$rustc = Join-Path $env:USERPROFILE '.cargo\bin\rustc.exe'
+$rustLld = Join-Path $env:USERPROFILE '.rustup\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\bin\rust-lld.exe'
 
-$refs = @(
-    "$wpf\PresentationFramework.dll",
-    "$wpf\PresentationCore.dll",
-    "$wpf\WindowsBase.dll",
-    "$fw\System.Xaml.dll",
-    "$fw\System.Net.Http.dll",
-    "$fw\System.Web.Extensions.dll",
-    "$fw\System.IO.Compression.dll",
-    "$fw\System.IO.Compression.FileSystem.dll",
-    "$fw\System.Security.dll",
-    "$fw\System.Drawing.dll",
-    "$fw\System.Windows.Forms.dll"
-)
+if (-not (Test-Path $cargo)) { throw "Cargo not found: $cargo" }
+if (-not (Test-Path $rustc)) { throw "rustc not found: $rustc" }
+if (-not (Test-Path $rustLld)) { throw "rust-lld.exe not found: $rustLld" }
+
+# ASCII target dir is mandatory because workspace path contains Cyrillic characters.
+$targetDir = Join-Path $env:TEMP 'ppl_rust_target'
+$binDir = Join-Path $targetDir 'bin'
+New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+
+# Compile zero-dependency lld-link dlltool shim for x86_64-pc-windows-gnu raw-dylib crates.
+$dlltoolExe = Join-Path $binDir 'dlltool.exe'
+$dlltoolSrc = Join-Path $root 'tools\lld_dlltool.rs'
+if (-not (Test-Path $dlltoolExe) -or ((Get-Item $dlltoolSrc).LastWriteTimeUtc -gt (Get-Item $dlltoolExe).LastWriteTimeUtc)) {
+    Write-Output '[1/4] Building lld_dlltool shim...'
+    & $rustc -O $dlltoolSrc -o $dlltoolExe
+    if ($LASTEXITCODE -ne 0) { throw "Failed to compile tools\lld_dlltool.rs: $LASTEXITCODE" }
+}
+
+$prevPath = $env:PATH
+$prevRustflags = $env:RUSTFLAGS
+$prevDllPath = $env:PPL_CORE_DLL_PATH
+$prevNoBundle = $env:PPL_NO_BUNDLE
+$prevThinPack = $env:PPL_THIN_PACK
 
 try {
-    if (-not $SkipRustBuild -and (Test-Path (Join-Path $rustDir 'Cargo.toml'))) {
-        $cargo = Get-Command cargo -ErrorAction SilentlyContinue
-        $cargoExe = if ($cargo) { $cargo.Source } else { Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
-        if (Test-Path $cargoExe) {
-            Push-Location $rustDir
-            try {
-                & $cargoExe build --release --target x86_64-pc-windows-gnu --target-dir $rustTargetDir
-                if ($LASTEXITCODE -ne 0) { throw "Rust build failed: $LASTEXITCODE" }
-            }
-            finally {
-                Pop-Location
-            }
-        }
-    }
+    $env:PATH = "$binDir;$prevPath"
 
-    $srcs = Get-ChildItem (Join-Path $root 'src') -Filter '*.cs' | ForEach-Object { $_.FullName }
-    $argsList = @('/nologo', '/warn:4', '/target:winexe', '/platform:x64', '/optimize+', "/out:$tmpExe", "/win32icon:$ico")
-    if (Test-Path $manifest) {
-        $argsList += "/win32manifest:$manifest"
-    }
-    foreach ($r in $refs) { $argsList += "/r:$r" }
-
-    if (Test-Path $logoPng) {
-        $argsList += "/resource:$logoPng,PplLauncher.logo.png"
-    }
-
-    if (Test-Path $rustDll) {
-        $argsList += "/resource:$rustDll,PplLauncher.ppl_core.dll"
-    }
-
-    if (Test-Path $horizonAgentJar) {
-        $argsList += "/resource:$horizonAgentJar,PplLauncher.ppl_rust_agent.jar"
-    }
-
-    if (-not $NoBundle) {
-        Add-Type -AssemblyName System.IO.Compression
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-
-        $zip = [System.IO.Compression.ZipFile]::Open($bundleZip, [System.IO.Compression.ZipArchiveMode]::Create)
-        try {
-            foreach ($folder in @('assets', 'models')) {
-                $base = Join-Path $root $folder
-                if (Test-Path $base) {
-                    foreach ($f in Get-ChildItem $base -Recurse -File) {
-                        if ($f.Name -ieq 'potop.wav' -or $f.Name -ieq 'potop.mp4' -or $f.Name -ieq 'potop_cover.png' -or $f.Name -ieq 'app.manifest' -or $f.Name -ieq 'ppl_rust_agent.jar') { continue }
-                        $rel = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
-                        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
-                    }
-                }
-            }
-        }
-        finally {
-            $zip.Dispose()
+    Push-Location $root
+    try {
+        if (-not $SkipTests) {
+            Write-Output '[2/4] Running Rust workspace tests (ppl_core_lib --features launcher)...'
+            $env:RUSTFLAGS = "-C dlltool=$dlltoolExe"
+            & $cargo test -p ppl_core_lib --features launcher --target x86_64-pc-windows-gnu --target-dir $targetDir
+            if ($LASTEXITCODE -ne 0) { throw "Rust unit tests failed: $LASTEXITCODE" }
         }
 
-        $argsList += "/resource:$bundleZip,PplLauncher.bundle.zip"
-        if (Test-Path $mrpack) {
-            $argsList += "/resource:$mrpack,PplLauncher.pack.mrpack"
-        }
+        Write-Output '[3/4] Building pure-std ppl_core.dll (release, for Java 25 Horizon FFM agent)...'
+        $env:RUSTFLAGS = ''
+        & $cargo build --release -p ppl_core_dll --target x86_64-pc-windows-gnu --target-dir $targetDir
+        if ($LASTEXITCODE -ne 0) { throw "ppl_core_dll build failed: $LASTEXITCODE" }
+
+        $rustDll = Join-Path $targetDir 'x86_64-pc-windows-gnu\release\ppl_core.dll'
+        if (-not (Test-Path $rustDll)) { throw "Missing built DLL: $rustDll" }
+
+        Write-Output '[4/4] Building 100% Native Rust PPL-Launcher.exe (winit + wgpu + egui + COFF .rsrc)...'
+        $env:RUSTFLAGS = "-C dlltool=$dlltoolExe"
+        $env:PPL_CORE_DLL_PATH = $rustDll
+        $env:PPL_NO_BUNDLE = if ($NoBundle) { '1' } else { '0' }
+        $env:PPL_THIN_PACK = if ($ThinPack) { '1' } else { '0' }
+
+        & $cargo rustc --release -p ppl_launcher --bin PPL-Launcher --target x86_64-pc-windows-gnu --target-dir $targetDir -- -C linker-flavor=ld.lld -C "linker=$rustLld"
+        if ($LASTEXITCODE -ne 0) { throw "PPL-Launcher.exe build failed: $LASTEXITCODE" }
+
+        $builtExe = Join-Path $targetDir 'x86_64-pc-windows-gnu\release\PPL-Launcher.exe'
+        if (-not (Test-Path $builtExe)) { throw "Missing built EXE: $builtExe" }
+
+        $outExe = Join-Path $root 'PPL-Launcher.exe'
+        $tmpExe = Join-Path $root ("PPL-Launcher.exe.tmp." + [Guid]::NewGuid().ToString('N'))
+        Copy-Item -Path $builtExe -Destination $tmpExe -Force
+        Move-Item -Path $tmpExe -Destination $outExe -Force
+
+        $fi = Get-Item $outExe
+        $sizeMb = [math]::Round($fi.Length / 1MB, 2)
+        $sha = (Get-FileHash -Algorithm SHA256 -Path $outExe).Hash.ToLowerInvariant()
+        Write-Output "Built OK: $outExe ($sizeMb MB / $($fi.Length) B)"
+        Write-Output "SHA-256:  $sha"
     }
-
-    $argsList += $srcs
-
-    Remove-Item $tmpExe -ErrorAction SilentlyContinue
-    & $csc @argsList
-    if ($LASTEXITCODE -ne 0) { throw "Build failed: $LASTEXITCODE" }
-
-    Move-Item -Path $tmpExe -Destination $outExe -Force
-    $sizeMb = [math]::Round((Get-Item $outExe).Length / 1MB, 2)
-    Write-Output "Built OK: $outExe ($sizeMb MB / $((Get-Item $outExe).Length) B)"
+    finally {
+        Pop-Location
+    }
 }
 finally {
-    Remove-Item $bundleZip -ErrorAction SilentlyContinue
-    Remove-Item $tmpExe -ErrorAction SilentlyContinue
+    $env:PATH = $prevPath
+    $env:RUSTFLAGS = $prevRustflags
+    $env:PPL_CORE_DLL_PATH = $prevDllPath
+    $env:PPL_NO_BUNDLE = $prevNoBundle
+    $env:PPL_THIN_PACK = $prevThinPack
 }

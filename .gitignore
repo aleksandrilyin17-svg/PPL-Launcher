@@ -7,7 +7,8 @@ PPL-Launcher.exe
 PPL-Launcher*.exe
 *.exe
 *.dll
-rust_core/target/
+target/
+crates/*/target/
 
 # Large pack archive (>100 MB GitHub git limit; published in GitHub Releases)
 pack/*.mrpack
@@ -28,6 +29,9 @@ logs/
 auth.dat
 settings.json
 bootstrap.json
+update_cache.json
 ppl_launch.args
+*.bak
+*.staged.exe
 *.tmp
 *.tmp.*

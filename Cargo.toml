@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ppl_core_lib",
+    "crates/ppl_core_dll",
+    "crates/ppl_launcher",
+]
+
+[workspace.package]
+version = "1.3.0"
+edition = "2021"
+
+# Keep debug artifacts small on disk (C: drive friendly)
+[profile.dev]
+opt-level = 0
+debug = 0
+incremental = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+panic = "abort"
+strip = "symbols"

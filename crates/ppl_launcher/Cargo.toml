@@ -1,0 +1,26 @@
+[package]
+name = "ppl_launcher"
+version.workspace = true
+edition.workspace = true
+description = "100% Native Rust PPL Launcher for PepeLand 26.3 Fabric (egui + wgpu + winit)"
+
+[[bin]]
+name = "PPL-Launcher"
+path = "src/main.rs"
+
+[dependencies]
+ppl_core_lib = { path = "../ppl_core_lib", features = ["launcher"] }
+egui = { version = "0.31.1", default-features = false, features = ["default_fonts"] }
+egui-wgpu = { version = "0.31.1", default-features = false }
+egui-winit = { version = "0.31.1", default-features = false }
+wgpu = { version = "24.0.5", default-features = false, features = ["dx12", "angle", "wgsl"] }
+winit = { version = "0.30.7", default-features = false, features = ["rwh_06"] }
+bytemuck = { version = "1", features = ["derive"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+
+[build-dependencies]
+flate2 = { version = "1.2", default-features = false, features = ["rust_backend"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }

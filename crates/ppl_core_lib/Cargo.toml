@@ -1,0 +1,24 @@
+[package]
+name = "ppl_core_lib"
+version.workspace = true
+edition.workspace = true
+description = "Shared native Rust core for PPL Launcher (pure-std kernels + optional full launcher backend)"
+
+[features]
+default = []
+launcher = [
+    "dep:serde",
+    "dep:serde_json",
+    "dep:zip",
+    "dep:flate2",
+    "dep:png",
+    "dep:base64",
+]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+flate2 = { version = "1.2", default-features = false, features = ["rust_backend"], optional = true }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"], optional = true }
+png = { version = "0.18", optional = true }
+base64 = { version = "0.22", optional = true }
